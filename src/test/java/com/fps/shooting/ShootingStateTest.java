@@ -1,9 +1,11 @@
 package com.fps.shooting;
 
 import com.jme3.app.state.BaseAppState;
+import com.jme3.audio.AudioNode;
 import com.jme3.input.controls.ActionListener;
 import org.junit.jupiter.api.Test;
 
+import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -12,8 +14,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Structural tests for {@link ShootingState} — verifies class hierarchy,
- * interface implementation, public API, and constant declarations without
- * starting the jME rendering pipeline.
+ * interface implementation, public API, constant declarations, audio field,
+ * and placeholder sound resource without starting the jME rendering pipeline.
  */
 class ShootingStateTest {
 
@@ -117,5 +119,50 @@ class ShootingStateTest {
         float value = (float) field.get(null);
         assertTrue(value > 0f, "SHOOT_COOLDOWN must be positive");
         assertTrue(value <= 1f, "SHOOT_COOLDOWN should be a reasonable cooldown (≤ 1 second)");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Audio field and resource (TICKET-003-02)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void hasShotSoundField() throws NoSuchFieldException {
+        Field field = ShootingState.class.getDeclaredField("shotSound");
+        assertEquals(AudioNode.class, field.getType(),
+                "shotSound field must be of type AudioNode");
+        assertFalse(Modifier.isStatic(field.getModifiers()),
+                "shotSound must be an instance field");
+    }
+
+    @Test
+    void shotSoundResourceExistsOnClasspath() {
+        InputStream stream = getClass().getClassLoader()
+                .getResourceAsStream("Sounds/shot.wav");
+        assertNotNull(stream, "Sounds/shot.wav must exist on the classpath");
+    }
+
+    @Test
+    void shotSoundResourceIsValidWav() throws Exception {
+        InputStream stream = getClass().getClassLoader()
+                .getResourceAsStream("Sounds/shot.wav");
+        assertNotNull(stream, "Sounds/shot.wav must exist on the classpath");
+
+        byte[] header = new byte[44];
+        int bytesRead = stream.read(header);
+        assertTrue(bytesRead >= 44, "WAV file must have at least a 44-byte header");
+
+        // Check RIFF header magic bytes
+        assertEquals('R', (char) header[0], "WAV must start with 'R'");
+        assertEquals('I', (char) header[1], "WAV must start with 'RI'");
+        assertEquals('F', (char) header[2], "WAV must start with 'RIF'");
+        assertEquals('F', (char) header[3], "WAV must start with 'RIFF'");
+
+        // Check WAVE format
+        assertEquals('W', (char) header[8], "WAV must contain 'WAVE' format");
+        assertEquals('A', (char) header[9]);
+        assertEquals('V', (char) header[10]);
+        assertEquals('E', (char) header[11]);
+
+        stream.close();
     }
 }
