@@ -2,6 +2,8 @@ package com.fps.world;
 
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
+import com.jme3.bullet.BulletAppState;
+import com.jme3.bullet.control.RigidBodyControl;
 import com.jme3.light.AmbientLight;
 import com.jme3.light.DirectionalLight;
 import com.jme3.material.Material;
@@ -62,15 +64,32 @@ public class WorldState extends BaseAppState {
         app.getViewPort().setBackgroundColor(SKY_COLOR.clone());
 
         // -- Ground plane (200×200 units, thin slab) -------------------
-        worldNode.attachChild(createGround(app));
+        Geometry ground = createGround(app);
+        worldNode.attachChild(ground);
+
+        // Add physics collision to the ground so the player cannot fall through.
+        // RigidBodyControl with mass=0 creates a static, immovable physics body.
+        // The collision shape is auto-generated from the geometry's mesh (ADR-004).
+        RigidBodyControl groundPhysics = new RigidBodyControl(0f);
+        ground.addControl(groundPhysics);
+        BulletAppState bulletAppState = getState(BulletAppState.class);
+        bulletAppState.getPhysicsSpace().add(groundPhysics);
 
         // -- Placeholder objects ---------------------------------------
-        worldNode.attachChild(createPlaceholder(app, "RedPillar",
-                ColorRGBA.Red, new Vector3f(10f, 1f, 10f)));
-        worldNode.attachChild(createPlaceholder(app, "GreenPillar",
-                ColorRGBA.Green, new Vector3f(-15f, 1f, -8f)));
-        worldNode.attachChild(createPlaceholder(app, "BluePillar",
-                ColorRGBA.Blue, new Vector3f(5f, 1f, -20f)));
+        Geometry redPillar = createPlaceholder(app, "RedPillar",
+                ColorRGBA.Red, new Vector3f(10f, 1f, 10f));
+        Geometry greenPillar = createPlaceholder(app, "GreenPillar",
+                ColorRGBA.Green, new Vector3f(-15f, 1f, -8f));
+        Geometry bluePillar = createPlaceholder(app, "BluePillar",
+                ColorRGBA.Blue, new Vector3f(5f, 1f, -20f));
+        worldNode.attachChild(redPillar);
+        worldNode.attachChild(greenPillar);
+        worldNode.attachChild(bluePillar);
+
+        // Add physics collision to placeholders so the player cannot walk through them
+        addStaticPhysics(redPillar, bulletAppState);
+        addStaticPhysics(greenPillar, bulletAppState);
+        addStaticPhysics(bluePillar, bulletAppState);
 
         // -- Lighting --------------------------------------------------
         ambientLight = new AmbientLight();
@@ -151,5 +170,16 @@ public class WorldState extends BaseAppState {
         geom.setMaterial(mat);
         geom.setLocalTranslation(position);
         return geom;
+    }
+
+    /**
+     * Adds a static {@link RigidBodyControl} (mass=0) to the given geometry
+     * and registers it with the physics space. This makes the geometry a
+     * solid, immovable collision body (ADR-004 Decision 6).
+     */
+    private void addStaticPhysics(Geometry geom, BulletAppState bulletAppState) {
+        RigidBodyControl physics = new RigidBodyControl(0f);
+        geom.addControl(physics);
+        bulletAppState.getPhysicsSpace().add(physics);
     }
 }

@@ -111,14 +111,16 @@ class PlayerInputStateTest {
     // ------------------------------------------------------------------ //
 
     @Test
-    void hasMoveSpeedConstant() throws NoSuchFieldException, IllegalAccessException {
-        Field field = PlayerInputState.class.getField("MOVE_SPEED");
-        assertTrue(Modifier.isPublic(field.getModifiers()), "MOVE_SPEED must be public");
-        assertTrue(Modifier.isStatic(field.getModifiers()), "MOVE_SPEED must be static");
-        assertTrue(Modifier.isFinal(field.getModifiers()), "MOVE_SPEED must be final");
-        assertEquals(float.class, field.getType(), "MOVE_SPEED must be of type float");
-        float value = (float) field.get(null);
-        assertTrue(value > 0f, "MOVE_SPEED must be positive");
+    void moveSpeedMigratedToPlayerControlState() {
+        // MOVE_SPEED was migrated from PlayerInputState to PlayerControlState
+        // per SA guidance (TICKET-004-02). Verify it no longer exists here.
+        assertThrows(NoSuchFieldException.class,
+                () -> PlayerInputState.class.getField("MOVE_SPEED"),
+                "MOVE_SPEED should have been migrated to PlayerControlState");
+        // Verify it exists in PlayerControlState instead
+        assertDoesNotThrow(
+                () -> PlayerControlState.class.getField("MOVE_SPEED"),
+                "MOVE_SPEED must exist in PlayerControlState after migration");
     }
 
     @Test
