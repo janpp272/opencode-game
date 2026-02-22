@@ -1,0 +1,38 @@
+# Gradle
+.gradle/
+build/
+
+# Compiled classes
+*.class
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor / IDE files
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+*.iml
+
+# Eclipse project files
+.classpath
+.project
+.settings/
+bin/
+
+# Logs
+*.log
+
+# Coverage
+coverage/
+
+# Temporary files
+tmp/
+temp/
+
+# Build output
+dist/
+out/
