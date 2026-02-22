@@ -2,12 +2,12 @@ package com.fps.core;
 
 import com.fps.player.PlayerControlState;
 import com.fps.player.PlayerInputState;
+import com.fps.shooting.ShootingState;
 import com.fps.world.WorldState;
 import com.jme3.app.SimpleApplication;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.logging.Level;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
 
@@ -38,9 +38,11 @@ public class Main extends SimpleApplication {
         //    sky, placeholder objects) before any player states.
         // 2. PlayerInputState — declares all named input mappings.
         // 3. PlayerControlState — processes input and drives camera/movement.
+        // 4. ShootingState — handles shooting input and muzzle flash effect.
         stateManager.attach(new WorldState());
         stateManager.attach(new PlayerInputState());
         stateManager.attach(new PlayerControlState());
+        stateManager.attach(new ShootingState());
 
         LOG.info("FPS game initialization complete");
     }
