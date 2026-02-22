@@ -93,11 +93,8 @@ public class ShootingState extends BaseAppState implements ActionListener {
         emitter = new ParticleEmitter("MuzzleFlash", ParticleMesh.Type.Triangle, 20);
         Material mat = new Material(app.getAssetManager(),
                 "Common/MatDefs/Misc/Particle.j3md");
-        mat.setTexture("Texture",
-                app.getAssetManager().loadTexture("Effects/Explosion/flash.png"));
+        mat.setColor("Color", new ColorRGBA(1f, 0.8f, 0.36f, 1f));
         emitter.setMaterial(mat);
-        emitter.setImagesX(2);
-        emitter.setImagesY(2);
         emitter.setStartColor(new ColorRGBA(1f, 0.8f, 0.2f, 1f));   // bright yellow-orange
         emitter.setEndColor(new ColorRGBA(1f, 0.4f, 0f, 0f));        // fade to transparent orange
         emitter.setStartSize(0.3f);
