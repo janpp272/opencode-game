@@ -1,5 +1,8 @@
 package com.fps.core;
 
+import com.fps.player.PlayerControlState;
+import com.fps.player.PlayerInputState;
+import com.fps.world.WorldState;
 import com.jme3.app.SimpleApplication;
 
 import java.io.IOException;
@@ -29,6 +32,15 @@ public class Main extends SimpleApplication {
         // Disable FlyByCamera — it's a debug camera that will conflict
         // with the custom FPS camera controller added in EPIC-002.
         flyCam.setEnabled(false);
+
+        // Register AppStates in order:
+        // 1. WorldState — sets up the visible 3D world (ground, lighting,
+        //    sky, placeholder objects) before any player states.
+        // 2. PlayerInputState — declares all named input mappings.
+        // 3. PlayerControlState — processes input and drives camera/movement.
+        stateManager.attach(new WorldState());
+        stateManager.attach(new PlayerInputState());
+        stateManager.attach(new PlayerControlState());
 
         LOG.info("FPS game initialization complete");
     }
