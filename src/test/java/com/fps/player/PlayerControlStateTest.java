@@ -3,20 +3,31 @@ package com.fps.player;
 import com.jme3.app.state.BaseAppState;
 import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.AnalogListener;
+import com.jme3.math.Vector3f;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Structural tests for {@link PlayerControlState} — verifies class hierarchy,
- * interface implementation, public API, and constant declarations without
- * starting the jME rendering pipeline.
+ * interface implementation, public API, physics integration, and constant
+ * declarations without starting the jME rendering pipeline.
+ *
+ * <p>TICKET-004-02: Tests updated to verify BetterCharacterControl integration,
+ * player Node creation, and named physics constants.
  */
 class PlayerControlStateTest {
+
+    // ------------------------------------------------------------------ //
+    //  Class hierarchy and structure
+    // ------------------------------------------------------------------ //
 
     @Test
     void extendsBaseAppState() {
@@ -103,19 +114,166 @@ class PlayerControlStateTest {
     }
 
     // ------------------------------------------------------------------ //
-    //  Constants
+    //  Physics constants (AC-07: named constants for physics parameters)
     // ------------------------------------------------------------------ //
+
+    @Test
+    void hasGravityConstant() throws NoSuchFieldException, IllegalAccessException {
+        Field field = PlayerControlState.class.getField("GRAVITY");
+        assertPublicStaticFinalFloat(field, "GRAVITY");
+        float value = (float) field.get(null);
+        assertTrue(value > 0f, "GRAVITY must be positive");
+    }
+
+    @Test
+    void hasCapsuleRadiusConstant() throws NoSuchFieldException, IllegalAccessException {
+        Field field = PlayerControlState.class.getField("CAPSULE_RADIUS");
+        assertPublicStaticFinalFloat(field, "CAPSULE_RADIUS");
+        float value = (float) field.get(null);
+        assertTrue(value > 0f, "CAPSULE_RADIUS must be positive");
+        assertTrue(value < 2f, "CAPSULE_RADIUS should be a reasonable human half-width (< 2m)");
+    }
+
+    @Test
+    void hasCapsuleHeightConstant() throws NoSuchFieldException, IllegalAccessException {
+        Field field = PlayerControlState.class.getField("CAPSULE_HEIGHT");
+        assertPublicStaticFinalFloat(field, "CAPSULE_HEIGHT");
+        float value = (float) field.get(null);
+        assertTrue(value > 0f, "CAPSULE_HEIGHT must be positive");
+        assertTrue(value < 5f, "CAPSULE_HEIGHT should be a reasonable human height (< 5m)");
+    }
+
+    @Test
+    void hasMassConstant() throws NoSuchFieldException, IllegalAccessException {
+        Field field = PlayerControlState.class.getField("MASS");
+        assertPublicStaticFinalFloat(field, "MASS");
+        float value = (float) field.get(null);
+        assertTrue(value > 0f, "MASS must be positive");
+    }
 
     @Test
     void hasEyeHeightConstant() throws NoSuchFieldException, IllegalAccessException {
         Field field = PlayerControlState.class.getField("EYE_HEIGHT");
-        assertTrue(Modifier.isPublic(field.getModifiers()), "EYE_HEIGHT must be public");
-        assertTrue(Modifier.isStatic(field.getModifiers()), "EYE_HEIGHT must be static");
-        assertTrue(Modifier.isFinal(field.getModifiers()), "EYE_HEIGHT must be final");
-        assertEquals(float.class, field.getType(), "EYE_HEIGHT must be of type float");
+        assertPublicStaticFinalFloat(field, "EYE_HEIGHT");
         float value = (float) field.get(null);
         assertTrue(value > 0f, "EYE_HEIGHT must be positive");
         assertTrue(value < 5f, "EYE_HEIGHT should be a reasonable human eye height (< 5m)");
+    }
+
+    @Test
+    void hasMoveSpeedConstant() throws NoSuchFieldException, IllegalAccessException {
+        Field field = PlayerControlState.class.getField("MOVE_SPEED");
+        assertPublicStaticFinalFloat(field, "MOVE_SPEED");
+        float value = (float) field.get(null);
+        assertTrue(value > 0f, "MOVE_SPEED must be positive");
+    }
+
+    @Test
+    void hasSpawnPointConstant() throws NoSuchFieldException, IllegalAccessException {
+        Field field = PlayerControlState.class.getField("SPAWN_POINT");
+        assertTrue(Modifier.isPublic(field.getModifiers()), "SPAWN_POINT must be public");
+        assertTrue(Modifier.isStatic(field.getModifiers()), "SPAWN_POINT must be static");
+        assertTrue(Modifier.isFinal(field.getModifiers()), "SPAWN_POINT must be final");
+        assertEquals(Vector3f.class, field.getType(), "SPAWN_POINT must be of type Vector3f");
+        Vector3f value = (Vector3f) field.get(null);
+        assertNotNull(value, "SPAWN_POINT must not be null");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  AC-01: Player Node and BetterCharacterControl — source-level checks
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceImportsBetterCharacterControl() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/player/PlayerControlState.java");
+        assertTrue(Files.exists(source), "PlayerControlState.java source must exist");
+        String content = Files.readString(source);
+        assertTrue(content.contains("import com.jme3.bullet.control.BetterCharacterControl;"),
+                "PlayerControlState must import BetterCharacterControl");
+    }
+
+    @Test
+    void sourceImportsBulletAppState() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/player/PlayerControlState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("import com.jme3.bullet.BulletAppState;"),
+                "PlayerControlState must import BulletAppState");
+    }
+
+    @Test
+    void sourceImportsNode() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/player/PlayerControlState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("import com.jme3.scene.Node;"),
+                "PlayerControlState must import Node for the player node");
+    }
+
+    @Test
+    void sourceCreatesPlayerNode() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/player/PlayerControlState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("new Node("),
+                "PlayerControlState must create a player Node");
+    }
+
+    @Test
+    void sourceCreatesBetterCharacterControl() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/player/PlayerControlState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("new BetterCharacterControl("),
+                "PlayerControlState must create a BetterCharacterControl");
+    }
+
+    @Test
+    void sourceAddsControlToPlayerNode() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/player/PlayerControlState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("addControl(characterControl)"),
+                "PlayerControlState must add the character control to the player node");
+    }
+
+    @Test
+    void sourceAddsControlToPhysicsSpace() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/player/PlayerControlState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("getPhysicsSpace().add(characterControl)"),
+                "PlayerControlState must add the character control to the physics space");
+    }
+
+    @Test
+    void sourceUsesSetWalkDirection() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/player/PlayerControlState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("setWalkDirection("),
+                "PlayerControlState must use setWalkDirection for physics-based movement");
+    }
+
+    @Test
+    void sourceCameraFollowsPlayerNode() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/player/PlayerControlState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("playerNode.getWorldTranslation()"),
+                "Camera must follow player node's world translation");
+        assertTrue(content.contains("EYE_HEIGHT"),
+                "Camera position must include eye height offset");
+    }
+
+    @Test
+    void sourceUsesSpawnPoint() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/player/PlayerControlState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("SPAWN_POINT"),
+                "PlayerControlState must use SPAWN_POINT for initial player position");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  BetterCharacterControl class is on classpath
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void betterCharacterControlClassIsOnClasspath() {
+        assertDoesNotThrow(() -> Class.forName("com.jme3.bullet.control.BetterCharacterControl"),
+                "BetterCharacterControl must be on the classpath (jme3-jbullet dependency)");
     }
 
     // ------------------------------------------------------------------ //
@@ -135,7 +293,45 @@ class PlayerControlStateTest {
         assertNotNull(PlayerInputState.MAPPING_LOOK_UP);
         assertNotNull(PlayerInputState.MAPPING_LOOK_DOWN);
         assertNotNull(PlayerInputState.ALL_MAPPINGS);
-        assertTrue(PlayerInputState.MOVE_SPEED > 0f);
         assertTrue(PlayerInputState.MOUSE_SENSITIVITY > 0f);
+    }
+
+    @Test
+    void moveSpeedMigratedToPlayerControlState() {
+        // MOVE_SPEED should now live in PlayerControlState (SA guidance from TICKET-004-02)
+        assertTrue(PlayerControlState.MOVE_SPEED > 0f,
+                "MOVE_SPEED must be defined in PlayerControlState");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  AC-03: WorldState ground physics — source-level checks
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void worldStateSourceImportsRigidBodyControl() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/world/WorldState.java");
+        assertTrue(Files.exists(source), "WorldState.java source must exist");
+        String content = Files.readString(source);
+        assertTrue(content.contains("import com.jme3.bullet.control.RigidBodyControl;"),
+                "WorldState must import RigidBodyControl for ground collision");
+    }
+
+    @Test
+    void worldStateSourceAddsGroundPhysics() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/world/WorldState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("new RigidBodyControl(0f)"),
+                "WorldState must add a RigidBodyControl(0f) for static ground collision");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Helper
+    // ------------------------------------------------------------------ //
+
+    private void assertPublicStaticFinalFloat(Field field, String name) {
+        assertTrue(Modifier.isPublic(field.getModifiers()), name + " must be public");
+        assertTrue(Modifier.isStatic(field.getModifiers()), name + " must be static");
+        assertTrue(Modifier.isFinal(field.getModifiers()), name + " must be final");
+        assertEquals(float.class, field.getType(), name + " must be of type float");
     }
 }

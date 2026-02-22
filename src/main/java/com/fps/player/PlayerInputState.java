@@ -64,9 +64,6 @@ public class PlayerInputState extends BaseAppState {
     //  Tuning constants
     // ------------------------------------------------------------------ //
 
-    /** Movement speed in world units per second. */
-    public static final float MOVE_SPEED = 10f;
-
     /** Mouse sensitivity multiplier for camera rotation. */
     public static final float MOUSE_SENSITIVITY = 1.0f;
 
