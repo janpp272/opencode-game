@@ -22,6 +22,7 @@ dependencies {
     implementation("org.jmonkeyengine:jme3-core:$jmeVersion")
     implementation("org.jmonkeyengine:jme3-desktop:$jmeVersion")
     implementation("org.jmonkeyengine:jme3-lwjgl3:$jmeVersion")
+    implementation("org.jmonkeyengine:jme3-jbullet:$jmeVersion")
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

@@ -5,6 +5,7 @@ import com.fps.player.PlayerInputState;
 import com.fps.shooting.ShootingState;
 import com.fps.world.WorldState;
 import com.jme3.app.SimpleApplication;
+import com.jme3.bullet.BulletAppState;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -25,6 +26,13 @@ public class Main extends SimpleApplication {
 
     private static final Logger LOG = Logger.getLogger(Main.class.getName());
 
+    /**
+     * Enable/disable Bullet physics debug visualization.
+     * When {@code true}, collision shape wireframes are rendered.
+     * Set to {@code false} for release builds.
+     */
+    public static final boolean PHYSICS_DEBUG = true;
+
     @Override
     public void simpleInitApp() {
         LOG.info("Initializing FPS game application");
@@ -33,12 +41,18 @@ public class Main extends SimpleApplication {
         // with the custom FPS camera controller added in EPIC-002.
         flyCam.setEnabled(false);
 
-        // Register AppStates in order:
-        // 1. WorldState — sets up the visible 3D world (ground, lighting,
-        //    sky, placeholder objects) before any player states.
-        // 2. PlayerInputState — declares all named input mappings.
-        // 3. PlayerControlState — processes input and drives camera/movement.
-        // 4. ShootingState — handles shooting input and muzzle flash effect.
+        // Register AppStates in dependency order (ADR-004):
+        // 1. BulletAppState — creates and manages the PhysicsSpace.
+        //    Must be first so the physics space exists before any
+        //    AppState attempts to add physics controls to it.
+        // 2. WorldState — sets up the visible 3D world (ground, lighting,
+        //    sky, placeholder objects).
+        // 3. PlayerInputState — declares all named input mappings.
+        // 4. PlayerControlState — processes input and drives camera/movement.
+        // 5. ShootingState — handles shooting input and muzzle flash effect.
+        BulletAppState bulletAppState = new BulletAppState();
+        bulletAppState.setDebugEnabled(PHYSICS_DEBUG);
+        stateManager.attach(bulletAppState);
         stateManager.attach(new WorldState());
         stateManager.attach(new PlayerInputState());
         stateManager.attach(new PlayerControlState());
