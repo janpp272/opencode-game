@@ -15,6 +15,12 @@ import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
+import com.jme3.texture.Image;
+import com.jme3.texture.Texture2D;
+import com.jme3.texture.image.ColorSpace;
+import com.jme3.util.BufferUtils;
+
+import java.nio.ByteBuffer;
 
 import java.util.logging.Logger;
 
@@ -93,7 +99,15 @@ public class ShootingState extends BaseAppState implements ActionListener {
         emitter = new ParticleEmitter("MuzzleFlash", ParticleMesh.Type.Triangle, 20);
         Material mat = new Material(app.getAssetManager(),
                 "Common/MatDefs/Misc/Particle.j3md");
-        mat.setColor("Color", new ColorRGBA(1f, 0.8f, 0.36f, 1f));
+        // Create a 1x1 white pixel texture programmatically so Particle.j3md
+        // has a valid Texture parameter.  Actual particle colours are driven
+        // by emitter.setStartColor / setEndColor below.
+        ByteBuffer buf = BufferUtils.createByteBuffer(4);
+        buf.put((byte) 0xFF).put((byte) 0xFF).put((byte) 0xFF).put((byte) 0xFF);
+        buf.flip();
+        Image img = new Image(Image.Format.RGBA8, 1, 1, buf, null, ColorSpace.sRGB);
+        Texture2D tex = new Texture2D(img);
+        mat.setTexture("Texture", tex);
         emitter.setMaterial(mat);
         emitter.setStartColor(new ColorRGBA(1f, 0.8f, 0.2f, 1f));   // bright yellow-orange
         emitter.setEndColor(new ColorRGBA(1f, 0.4f, 0f, 0f));        // fade to transparent orange
