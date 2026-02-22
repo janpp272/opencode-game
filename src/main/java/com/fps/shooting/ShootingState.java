@@ -2,6 +2,8 @@ package com.fps.shooting;
 
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
+import com.jme3.audio.AudioData;
+import com.jme3.audio.AudioNode;
 import com.jme3.effect.ParticleEmitter;
 import com.jme3.effect.ParticleMesh;
 import com.jme3.input.InputManager;
@@ -17,7 +19,8 @@ import com.jme3.scene.Node;
 import java.util.logging.Logger;
 
 /**
- * Handles the shooting mechanic: left mouse button triggers a muzzle flash.
+ * Handles the shooting mechanic: left mouse button triggers a muzzle flash
+ * and plays a placeholder shooting sound effect.
  *
  * <p>This AppState creates a {@link ParticleEmitter} for a brief, bright
  * muzzle flash effect. The emitter is created once during initialization and
@@ -39,6 +42,7 @@ import java.util.logging.Logger;
  *   <li>REQ-003-05: Flash follows camera direction</li>
  *   <li>REQ-003-06: Emitter reuse (no per-click instantiation)</li>
  *   <li>REQ-003-07: Fire-rate cooldown (~10 shots/sec)</li>
+ *   <li>REQ-003-08: Placeholder shooting sound effect (audio feedback)</li>
  *   <li>REQ-003-09: Registration in Main after PlayerControlState</li>
  * </ul>
  */
@@ -58,6 +62,9 @@ public class ShootingState extends BaseAppState implements ActionListener {
     // -- Runtime references (set during initialize) --------------------
     private InputManager inputManager;
     private Camera cam;
+
+    // -- Audio -----------------------------------------------------------
+    private AudioNode shotSound;
 
     // -- Scene graph nodes ---------------------------------------------
     private Node flashNode;
@@ -111,7 +118,14 @@ public class ShootingState extends BaseAppState implements ActionListener {
         // Start with cooldown expired so the player can fire immediately
         timeSinceLastShot = SHOOT_COOLDOWN;
 
-        LOG.info("ShootingState initialization complete — muzzle flash ready");
+        // -- Shot sound (placeholder beep) --------------------------------
+        shotSound = new AudioNode(app.getAssetManager(),
+                "Sounds/shot.wav", AudioData.DataType.Buffer);
+        shotSound.setPositional(false);
+        shotSound.setLooping(false);
+        shotSound.setVolume(0.5f);
+
+        LOG.info("ShootingState initialization complete — muzzle flash and sound ready");
     }
 
     @Override
@@ -172,8 +186,9 @@ public class ShootingState extends BaseAppState implements ActionListener {
             return;
         }
 
-        // Fire the muzzle flash
+        // Fire the muzzle flash and play shot sound
         emitter.emitAllParticles();
+        shotSound.playInstance();
         timeSinceLastShot = 0f;
     }
 }
