@@ -62,6 +62,8 @@ import java.util.logging.Logger;
  *   <li>REQ-005-06: Programmatic materials only (no external file loading)</li>
  *   <li>REQ-005-07: Modular Node hierarchy (MapNode → GroundNode, WallsNode, BuildingNode, ObstaclesNode)</li>
  *   <li>REQ-005-08: SPAWN_POINT constant for player positioning</li>
+ *   <li>REQ-005-09: Outdoor lighting — directional sunlight and ambient fill light</li>
+ *   <li>REQ-005-10: Visual differentiation — distinct colors per element type</li>
  * </ul>
  */
 public class MapState extends BaseAppState {
@@ -91,29 +93,35 @@ public class MapState extends BaseAppState {
     /** Light blue sky color used as viewport background. */
     private static final ColorRGBA SKY_COLOR = new ColorRGBA(0.5f, 0.7f, 1.0f, 1.0f);
 
-    /** Gray color for the ground plane. */
-    private static final ColorRGBA GROUND_COLOR = new ColorRGBA(0.5f, 0.5f, 0.5f, 1.0f);
+    /** Warm white sunlight color for the directional light. */
+    static final ColorRGBA SUNLIGHT_COLOR = new ColorRGBA(1.0f, 0.95f, 0.85f, 1.0f);
 
-    /** Dark gray color for the perimeter walls. */
-    private static final ColorRGBA WALL_COLOR = new ColorRGBA(0.4f, 0.4f, 0.4f, 1.0f);
+    /** Low-intensity ambient light color to fill shadows without washing out. */
+    static final ColorRGBA AMBIENT_LIGHT_COLOR = new ColorRGBA(0.3f, 0.3f, 0.35f, 1.0f);
+
+    /** Gray color for the ground plane. */
+    static final ColorRGBA GROUND_COLOR = new ColorRGBA(0.45f, 0.50f, 0.42f, 1.0f);
+
+    /** Light gray color for the perimeter walls. */
+    static final ColorRGBA WALL_COLOR = new ColorRGBA(0.75f, 0.73f, 0.70f, 1.0f);
 
     /** Warm beige/tan color for building walls. */
-    private static final ColorRGBA BUILDING_WALL_COLOR = new ColorRGBA(0.76f, 0.70f, 0.58f, 1.0f);
+    static final ColorRGBA BUILDING_WALL_COLOR = new ColorRGBA(0.76f, 0.70f, 0.58f, 1.0f);
 
     /** Darker brown color for the building roof. */
-    private static final ColorRGBA BUILDING_ROOF_COLOR = new ColorRGBA(0.45f, 0.32f, 0.22f, 1.0f);
+    static final ColorRGBA BUILDING_ROOF_COLOR = new ColorRGBA(0.45f, 0.32f, 0.22f, 1.0f);
 
     /** Lighter gray for the building floor. */
-    private static final ColorRGBA BUILDING_FLOOR_COLOR = new ColorRGBA(0.6f, 0.6f, 0.55f, 1.0f);
+    static final ColorRGBA BUILDING_FLOOR_COLOR = new ColorRGBA(0.6f, 0.6f, 0.55f, 1.0f);
 
     /** Brown color for crates. */
-    private static final ColorRGBA CRATE_COLOR = new ColorRGBA(0.55f, 0.35f, 0.15f, 1.0f);
+    static final ColorRGBA CRATE_COLOR = new ColorRGBA(0.55f, 0.35f, 0.15f, 1.0f);
 
-    /** Gray color for freestanding obstacle walls. */
-    private static final ColorRGBA OBSTACLE_WALL_COLOR = new ColorRGBA(0.45f, 0.45f, 0.45f, 1.0f);
+    /** Medium gray-blue color for freestanding obstacle walls — distinct from perimeter walls. */
+    static final ColorRGBA OBSTACLE_WALL_COLOR = new ColorRGBA(0.50f, 0.52f, 0.56f, 1.0f);
 
-    /** Dark gray color for the ramp. */
-    private static final ColorRGBA RAMP_COLOR = new ColorRGBA(0.5f, 0.5f, 0.45f, 1.0f);
+    /** Dark charcoal color for the ramp — distinct from ground and walls. */
+    static final ColorRGBA RAMP_COLOR = new ColorRGBA(0.35f, 0.35f, 0.38f, 1.0f);
 
     // ------------------------------------------------------------------ //
     //  Spawn point
@@ -191,11 +199,11 @@ public class MapState extends BaseAppState {
 
         // -- Lighting --------------------------------------------------
         ambientLight = new AmbientLight();
-        ambientLight.setColor(new ColorRGBA(0.4f, 0.4f, 0.4f, 1.0f));
+        ambientLight.setColor(AMBIENT_LIGHT_COLOR);
 
         directionalLight = new DirectionalLight();
         directionalLight.setDirection(new Vector3f(-0.5f, -1f, -0.5f).normalizeLocal());
-        directionalLight.setColor(ColorRGBA.White);
+        directionalLight.setColor(SUNLIGHT_COLOR);
 
         // Attach everything to the scene
         Node rootNode = ((SimpleApplication) app).getRootNode();
@@ -241,15 +249,13 @@ public class MapState extends BaseAppState {
 
     /**
      * Creates the flat ground plane geometry.
-     * Uses Unshaded material with a gray color (programmatic, no external files).
+     * Uses Lighting material with a green-gray color (programmatic, no external files).
      */
     private Geometry createGround(Application app) {
         Box groundBox = new Box(GROUND_HALF_EXTENT, GROUND_HALF_THICKNESS, GROUND_HALF_EXTENT);
         Geometry ground = new Geometry("Ground", groundBox);
 
-        Material mat = new Material(app.getAssetManager(),
-                "Common/MatDefs/Misc/Unshaded.j3md");
-        mat.setColor("Color", GROUND_COLOR);
+        Material mat = createLightingMaterial(app, GROUND_COLOR);
 
         ground.setMaterial(mat);
         // Position so the top face sits at Y = 0
@@ -272,9 +278,7 @@ public class MapState extends BaseAppState {
         Box wallBox = new Box(halfExtents.x, halfExtents.y, halfExtents.z);
         Geometry wall = new Geometry(name, wallBox);
 
-        Material mat = new Material(app.getAssetManager(),
-                "Common/MatDefs/Misc/Unshaded.j3md");
-        mat.setColor("Color", WALL_COLOR);
+        Material mat = createLightingMaterial(app, WALL_COLOR);
 
         wall.setMaterial(mat);
         wall.setLocalTranslation(position);
@@ -435,9 +439,7 @@ public class MapState extends BaseAppState {
         Box box = new Box(halfExtents.x, halfExtents.y, halfExtents.z);
         Geometry geom = new Geometry(name, box);
 
-        Material mat = new Material(app.getAssetManager(),
-                "Common/MatDefs/Misc/Unshaded.j3md");
-        mat.setColor("Color", color);
+        Material mat = createLightingMaterial(app, color);
 
         geom.setMaterial(mat);
         geom.setLocalTranslation(position);
@@ -527,9 +529,7 @@ public class MapState extends BaseAppState {
         Box box = new Box(halfExtents.x, halfExtents.y, halfExtents.z);
         Geometry geom = new Geometry(name, box);
 
-        Material mat = new Material(app.getAssetManager(),
-                "Common/MatDefs/Misc/Unshaded.j3md");
-        mat.setColor("Color", color);
+        Material mat = createLightingMaterial(app, color);
 
         geom.setMaterial(mat);
         geom.setLocalTranslation(position);
@@ -553,9 +553,7 @@ public class MapState extends BaseAppState {
         Box rampBox = new Box(1f, 0.1f, 2f);
         Geometry ramp = new Geometry("Ramp", rampBox);
 
-        Material mat = new Material(app.getAssetManager(),
-                "Common/MatDefs/Misc/Unshaded.j3md");
-        mat.setColor("Color", RAMP_COLOR);
+        Material mat = createLightingMaterial(app, RAMP_COLOR);
         ramp.setMaterial(mat);
 
         // Rotate ~30° around the X axis to create the incline
@@ -575,6 +573,33 @@ public class MapState extends BaseAppState {
         ramp.setLocalTranslation(5f, centerY, 10f);
 
         return ramp;
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Material factory
+    // ------------------------------------------------------------------ //
+
+    /**
+     * Creates a {@code Lighting.j3md} material with the given diffuse color.
+     * Lighting materials respond to directional and ambient lights, providing
+     * depth-distinguishable shading on 3D geometry — faces angled toward the
+     * light appear brighter, while faces away appear darker.
+     *
+     * <p>This method sets {@code UseMaterialColors = true} and configures both
+     * the {@code Diffuse} and {@code Ambient} parameters so the material
+     * responds to both {@link DirectionalLight} and {@link AmbientLight}.
+     *
+     * @param app   the application (for asset manager access)
+     * @param color the diffuse color for the material
+     * @return the configured Lighting material
+     */
+    private Material createLightingMaterial(Application app, ColorRGBA color) {
+        Material mat = new Material(app.getAssetManager(),
+                "Common/MatDefs/Light/Lighting.j3md");
+        mat.setBoolean("UseMaterialColors", true);
+        mat.setColor("Diffuse", color);
+        mat.setColor("Ambient", color);
+        return mat;
     }
 
     // ------------------------------------------------------------------ //
