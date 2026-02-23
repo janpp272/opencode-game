@@ -71,7 +71,7 @@ class MainTest {
     @Test
     void mainSourceRegistersBulletAppStateBeforeOtherStates() throws IOException {
         // Verify registration order in source: BulletAppState appears before
-        // MapState, PlayerInputState, PlayerControlState, ShootingState.
+        // MapState, PlayerInputState, PlayerControlState, InventoryState, WeaponState.
         Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
         String content = Files.readString(mainSource);
 
@@ -79,13 +79,15 @@ class MainTest {
         int mapPos = content.indexOf("stateManager.attach(new MapState())");
         int inputPos = content.indexOf("stateManager.attach(new PlayerInputState())");
         int controlPos = content.indexOf("stateManager.attach(new PlayerControlState())");
-        int shootingPos = content.indexOf("stateManager.attach(new ShootingState())");
+        int inventoryPos = content.indexOf("stateManager.attach(new InventoryState())");
+        int weaponPos = content.indexOf("stateManager.attach(new WeaponState())");
 
         assertTrue(bulletPos > 0, "BulletAppState must be attached via stateManager");
         assertTrue(mapPos > 0, "MapState must be attached via stateManager");
         assertTrue(inputPos > 0, "PlayerInputState must be attached via stateManager");
         assertTrue(controlPos > 0, "PlayerControlState must be attached via stateManager");
-        assertTrue(shootingPos > 0, "ShootingState must be attached via stateManager");
+        assertTrue(inventoryPos > 0, "InventoryState must be attached via stateManager");
+        assertTrue(weaponPos > 0, "WeaponState must be attached via stateManager");
 
         assertTrue(bulletPos < mapPos,
                 "BulletAppState must be registered before MapState");
@@ -93,8 +95,10 @@ class MainTest {
                 "MapState must be registered before PlayerInputState");
         assertTrue(inputPos < controlPos,
                 "PlayerInputState must be registered before PlayerControlState");
-        assertTrue(controlPos < shootingPos,
-                "PlayerControlState must be registered before ShootingState");
+        assertTrue(controlPos < inventoryPos,
+                "PlayerControlState must be registered before InventoryState");
+        assertTrue(inventoryPos < weaponPos,
+                "InventoryState must be registered before WeaponState");
     }
 
     @Test

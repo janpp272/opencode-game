@@ -265,25 +265,25 @@ class InventoryStateTest {
     }
 
     @Test
-    void mainSourceRegistersInventoryStateBetweenPlayerControlAndShooting() throws IOException {
+    void mainSourceRegistersInventoryStateBetweenPlayerControlAndWeapon() throws IOException {
         Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
         String content = Files.readString(mainSource);
 
         int controlPos = content.indexOf("stateManager.attach(new PlayerControlState())");
         int inventoryPos = content.indexOf("stateManager.attach(new InventoryState())");
-        int shootingPos = content.indexOf("stateManager.attach(new ShootingState())");
+        int weaponPos = content.indexOf("stateManager.attach(new WeaponState())");
 
         assertTrue(controlPos > 0,
                 "PlayerControlState must be attached via stateManager");
         assertTrue(inventoryPos > 0,
                 "InventoryState must be attached via stateManager");
-        assertTrue(shootingPos > 0,
-                "ShootingState must be attached via stateManager");
+        assertTrue(weaponPos > 0,
+                "WeaponState must be attached via stateManager");
 
         assertTrue(controlPos < inventoryPos,
                 "PlayerControlState must be registered before InventoryState");
-        assertTrue(inventoryPos < shootingPos,
-                "InventoryState must be registered before ShootingState");
+        assertTrue(inventoryPos < weaponPos,
+                "InventoryState must be registered before WeaponState");
     }
 
     @Test
@@ -296,14 +296,14 @@ class InventoryStateTest {
         int inputPos = content.indexOf("stateManager.attach(new PlayerInputState())");
         int controlPos = content.indexOf("stateManager.attach(new PlayerControlState())");
         int inventoryPos = content.indexOf("stateManager.attach(new InventoryState())");
-        int shootingPos = content.indexOf("stateManager.attach(new ShootingState())");
+        int weaponPos = content.indexOf("stateManager.attach(new WeaponState())");
 
         assertTrue(bulletPos > 0, "BulletAppState must be attached");
         assertTrue(mapPos > 0, "MapState must be attached");
         assertTrue(inputPos > 0, "PlayerInputState must be attached");
         assertTrue(controlPos > 0, "PlayerControlState must be attached");
         assertTrue(inventoryPos > 0, "InventoryState must be attached");
-        assertTrue(shootingPos > 0, "ShootingState must be attached");
+        assertTrue(weaponPos > 0, "WeaponState must be attached");
 
         assertTrue(bulletPos < mapPos,
                 "BulletAppState must be before MapState");
@@ -313,8 +313,8 @@ class InventoryStateTest {
                 "PlayerInputState must be before PlayerControlState");
         assertTrue(controlPos < inventoryPos,
                 "PlayerControlState must be before InventoryState");
-        assertTrue(inventoryPos < shootingPos,
-                "InventoryState must be before ShootingState");
+        assertTrue(inventoryPos < weaponPos,
+                "InventoryState must be before WeaponState");
     }
 
     // ------------------------------------------------------------------ //
