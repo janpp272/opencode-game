@@ -85,6 +85,18 @@ public class PlayerControlState extends BaseAppState
     /** Sneak speed multiplier (applied on top of MOVE_SPEED). */
     public static final float SNEAK_MULTIPLIER = 0.5f;
 
+    /**
+     * Acceleration rate in units per second per second.
+     * With MOVE_SPEED=2.0, reaches full speed in ~0.5s (2.0/4.0 = 0.5s).
+     */
+    public static final float ACCEL_RATE = 4.0f;
+
+    /**
+     * Deceleration rate in units per second per second.
+     * With MOVE_SPEED=2.0, stops from full speed in ~0.25s (2.0/8.0 = 0.25s).
+     */
+    public static final float DECEL_RATE = 8.0f;
+
     /** Initial spawn position for the player (read from MapState). */
     public static final Vector3f SPAWN_POINT = MapState.SPAWN_POINT;
 
@@ -115,6 +127,9 @@ public class PlayerControlState extends BaseAppState
     // -- Sprint/sneak key tracking -------------------------------------
     private boolean sprint;
     private boolean sneak;
+
+    /** Current interpolated speed (scalar, units per second). */
+    private float currentSpeed;
 
     /** Cumulative pitch angle (radians). Positive = looking up. */
     private float pitchAngle;
@@ -247,7 +262,16 @@ public class PlayerControlState extends BaseAppState
             targetSpeed = MOVE_SPEED;
         }
 
-        walkDirection.multLocal(targetSpeed * tpf);
+        // If no movement keys are pressed, target speed is 0 (decelerate to stop)
+        if (walkDirection.lengthSquared() == 0f) {
+            targetSpeed = 0f;
+        }
+
+        // Smooth acceleration/deceleration (ADR-007 Decision 2)
+        float rate = (targetSpeed > currentSpeed) ? ACCEL_RATE : DECEL_RATE;
+        currentSpeed = moveToward(currentSpeed, targetSpeed, rate * tpf);
+
+        walkDirection.multLocal(currentSpeed * tpf);
 
         characterControl.setWalkDirection(walkDirection);
 
@@ -366,5 +390,26 @@ public class PlayerControlState extends BaseAppState
         Vector3f newUp = pitchRotation.mult(cam.getUp());
 
         cam.lookAtDirection(newDirection, newUp);
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Movement helpers
+    // ------------------------------------------------------------------ //
+
+    /**
+     * Moves {@code current} toward {@code target} by at most {@code maxDelta}.
+     * Clamps the result so it never overshoots the target.
+     *
+     * @param current  the current value
+     * @param target   the target value
+     * @param maxDelta the maximum change (must be non-negative)
+     * @return the new value, clamped to {@code target}
+     */
+    private static float moveToward(float current, float target, float maxDelta) {
+        if (current < target) {
+            return Math.min(current + maxDelta, target);
+        } else {
+            return Math.max(current - maxDelta, target);
+        }
     }
 }
