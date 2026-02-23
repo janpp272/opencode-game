@@ -1,5 +1,8 @@
 package com.fps.hud;
 
+import com.fps.inventory.Inventory;
+import com.fps.inventory.InventoryState;
+import com.fps.inventory.Item;
 import com.fps.weapon.Weapon;
 import com.fps.weapon.WeaponState;
 import com.jme3.app.Application;
@@ -7,9 +10,12 @@ import com.jme3.app.SimpleApplication;
 import com.jme3.app.state.BaseAppState;
 import com.jme3.font.BitmapFont;
 import com.jme3.font.BitmapText;
+import com.jme3.material.Material;
 import com.jme3.math.ColorRGBA;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import com.jme3.scene.shape.Quad;
 import com.jme3.system.AppSettings;
 
 import java.util.logging.Logger;
@@ -27,11 +33,14 @@ import java.util.logging.Logger;
  *   <li>REQ-008-02: Crosshair at screen center</li>
  *   <li>REQ-008-03: Ammo counter (magazine / reserve)</li>
  *   <li>REQ-008-04: Placeholder when no weapon active</li>
+ *   <li>REQ-008-05: 9-slot hotbar display with slot numbers and item names</li>
+ *   <li>REQ-008-06: Active slot highlight</li>
  *   <li>REQ-008-07: Reload indicator during reload</li>
  *   <li>REQ-008-08: Registered last in Main</li>
  *   <li>REQ-008-09: Read-only consumer</li>
  *   <li>REQ-008-10: No external UI framework</li>
  *   <li>REQ-008-11: Cleanup removes all HUD elements</li>
+ *   <li>REQ-008-12: Distinct positioning to avoid overlapping</li>
  *   <li>REQ-008-13: Low-ammo warning color</li>
  * </ul>
  */
@@ -57,6 +66,24 @@ public class HudState extends BaseAppState {
     /** Crosshair symbol. */
     public static final String CROSSHAIR_TEXT = "+";
 
+    /** Number of hotbar slots. */
+    public static final int SLOT_COUNT = 9;
+
+    /** Width of each hotbar slot in pixels. */
+    public static final float SLOT_WIDTH = 50f;
+
+    /** Height of each hotbar slot in pixels. */
+    public static final float SLOT_HEIGHT = 50f;
+
+    /** Gap between hotbar slots in pixels. */
+    public static final float SLOT_GAP = 4f;
+
+    /** Background color for active hotbar slot. */
+    public static final ColorRGBA SLOT_COLOR_ACTIVE = new ColorRGBA(1f, 1f, 0.3f, 0.6f);
+
+    /** Background color for inactive hotbar slots. */
+    public static final ColorRGBA SLOT_COLOR_INACTIVE = new ColorRGBA(0.2f, 0.2f, 0.2f, 0.5f);
+
     // -- Runtime references --
     private Node guiNode;
     private AppSettings settings;
@@ -65,6 +92,12 @@ public class HudState extends BaseAppState {
     private BitmapText crosshair;
     private BitmapText ammoCounter;
     private BitmapText reloadIndicator;
+
+    // -- Hotbar elements --
+    private Geometry[] slotBackgrounds;
+    private BitmapText[] slotNumbers;
+    private BitmapText[] slotItemNames;
+    private Material[] slotMaterials;
 
     @Override
     protected void initialize(Application app) {
@@ -105,6 +138,49 @@ public class HudState extends BaseAppState {
         reloadIndicator.setCullHint(Spatial.CullHint.Always); // Hidden initially
         guiNode.attachChild(reloadIndicator);
 
+        // -- Hotbar (bottom-center, 9 slots) --
+        float totalWidth = SLOT_COUNT * SLOT_WIDTH + (SLOT_COUNT - 1) * SLOT_GAP;
+        float startX = settings.getWidth() / 2f - totalWidth / 2f;
+        float startY = SLOT_HEIGHT + 10f; // 10px padding from bottom
+
+        slotBackgrounds = new Geometry[SLOT_COUNT];
+        slotNumbers = new BitmapText[SLOT_COUNT];
+        slotItemNames = new BitmapText[SLOT_COUNT];
+        slotMaterials = new Material[SLOT_COUNT];
+
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            float slotX = startX + i * (SLOT_WIDTH + SLOT_GAP);
+
+            // Slot background quad
+            Quad quad = new Quad(SLOT_WIDTH, SLOT_HEIGHT);
+            Geometry bg = new Geometry("HotbarSlot" + i, quad);
+            Material mat = new Material(app.getAssetManager(), "Common/MatDefs/Misc/Unshaded.j3md");
+            mat.setColor("Color", SLOT_COLOR_INACTIVE);
+            bg.setMaterial(mat);
+            bg.setLocalTranslation(slotX, startY - SLOT_HEIGHT, 1);
+            guiNode.attachChild(bg);
+            slotBackgrounds[i] = bg;
+            slotMaterials[i] = mat;
+
+            // Slot number label (top-left corner of slot)
+            BitmapText numberLabel = new BitmapText(guiFont);
+            numberLabel.setText(String.valueOf(i + 1));
+            numberLabel.setSize(guiFont.getCharSet().getRenderedSize() * 0.8f);
+            numberLabel.setColor(ColorRGBA.White);
+            numberLabel.setLocalTranslation(slotX + 2f, startY - 2f, 2);
+            guiNode.attachChild(numberLabel);
+            slotNumbers[i] = numberLabel;
+
+            // Slot item name label (center of slot)
+            BitmapText nameLabel = new BitmapText(guiFont);
+            nameLabel.setText("");
+            nameLabel.setSize(guiFont.getCharSet().getRenderedSize() * 0.6f);
+            nameLabel.setColor(ColorRGBA.White);
+            nameLabel.setLocalTranslation(slotX + 2f, startY - SLOT_HEIGHT + 20f, 2);
+            guiNode.attachChild(nameLabel);
+            slotItemNames[i] = nameLabel;
+        }
+
         LOG.info("HudState initialization complete");
     }
 
@@ -114,6 +190,14 @@ public class HudState extends BaseAppState {
         crosshair.removeFromParent();
         ammoCounter.removeFromParent();
         reloadIndicator.removeFromParent();
+
+        // Cleanup hotbar elements
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            slotBackgrounds[i].removeFromParent();
+            slotNumbers[i].removeFromParent();
+            slotItemNames[i].removeFromParent();
+        }
+
         LOG.info("HudState cleanup complete");
     }
 
@@ -160,6 +244,31 @@ public class HudState extends BaseAppState {
             ammoCounter.setText(NO_WEAPON_TEXT);
             ammoCounter.setColor(AMMO_COLOR_NORMAL);
             reloadIndicator.setCullHint(Spatial.CullHint.Always);
+        }
+
+        // -- Update hotbar display --
+        InventoryState inventoryState = getState(InventoryState.class);
+        if (inventoryState != null) {
+            Inventory inventory = inventoryState.getInventory();
+            if (inventory != null) {
+                int activeSlot = inventory.getActiveSlot();
+                for (int i = 0; i < SLOT_COUNT; i++) {
+                    // Update slot highlight
+                    if (i == activeSlot) {
+                        slotMaterials[i].setColor("Color", SLOT_COLOR_ACTIVE);
+                    } else {
+                        slotMaterials[i].setColor("Color", SLOT_COLOR_INACTIVE);
+                    }
+
+                    // Update item name
+                    Item item = inventory.getItem(i);
+                    if (item != null) {
+                        slotItemNames[i].setText(item.getName());
+                    } else {
+                        slotItemNames[i].setText("");
+                    }
+                }
+            }
         }
     }
 }
