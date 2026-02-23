@@ -71,26 +71,26 @@ class MainTest {
     @Test
     void mainSourceRegistersBulletAppStateBeforeOtherStates() throws IOException {
         // Verify registration order in source: BulletAppState appears before
-        // WorldState, PlayerInputState, PlayerControlState, ShootingState.
+        // MapState, PlayerInputState, PlayerControlState, ShootingState.
         Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
         String content = Files.readString(mainSource);
 
         int bulletPos = content.indexOf("stateManager.attach(bulletAppState)");
-        int worldPos = content.indexOf("stateManager.attach(new WorldState())");
+        int mapPos = content.indexOf("stateManager.attach(new MapState())");
         int inputPos = content.indexOf("stateManager.attach(new PlayerInputState())");
         int controlPos = content.indexOf("stateManager.attach(new PlayerControlState())");
         int shootingPos = content.indexOf("stateManager.attach(new ShootingState())");
 
         assertTrue(bulletPos > 0, "BulletAppState must be attached via stateManager");
-        assertTrue(worldPos > 0, "WorldState must be attached via stateManager");
+        assertTrue(mapPos > 0, "MapState must be attached via stateManager");
         assertTrue(inputPos > 0, "PlayerInputState must be attached via stateManager");
         assertTrue(controlPos > 0, "PlayerControlState must be attached via stateManager");
         assertTrue(shootingPos > 0, "ShootingState must be attached via stateManager");
 
-        assertTrue(bulletPos < worldPos,
-                "BulletAppState must be registered before WorldState");
-        assertTrue(worldPos < inputPos,
-                "WorldState must be registered before PlayerInputState");
+        assertTrue(bulletPos < mapPos,
+                "BulletAppState must be registered before MapState");
+        assertTrue(mapPos < inputPos,
+                "MapState must be registered before PlayerInputState");
         assertTrue(inputPos < controlPos,
                 "PlayerInputState must be registered before PlayerControlState");
         assertTrue(controlPos < shootingPos,
