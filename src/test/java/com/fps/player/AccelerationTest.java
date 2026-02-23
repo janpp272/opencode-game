@@ -243,11 +243,15 @@ class AccelerationTest {
     }
 
     @Test
-    void sourceUsesCurrentSpeedWithTpf() throws IOException {
+    void sourceUsesCurrentSpeedWithoutTpf() throws IOException {
         Path source = Path.of("src/main/java/com/fps/player/PlayerControlState.java");
         String content = Files.readString(source);
-        assertTrue(content.contains("currentSpeed * tpf"),
-                "Walk direction must be scaled by currentSpeed * tpf (per KL-018)");
+        assertTrue(content.contains(".mult(currentSpeed)"),
+                "Walk direction must be scaled by currentSpeed without tpf "
+                        + "(BetterCharacterControl.setWalkDirection() is already framerate-independent)");
+        assertFalse(content.contains("currentSpeed * tpf"),
+                "Walk direction must NOT include tpf scaling — "
+                        + "setWalkDirection() handles framerate independence internally");
     }
 
     // ------------------------------------------------------------------ //

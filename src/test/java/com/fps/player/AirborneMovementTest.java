@@ -156,15 +156,19 @@ class AirborneMovementTest {
     }
 
     // ------------------------------------------------------------------ //
-    //  AC-02: Airborne walk direction uses tpf (KL-018)
+    //  AC-02: Airborne walk direction does NOT use tpf (corrected from KL-018)
     // ------------------------------------------------------------------ //
 
     @Test
-    void sourceUsesAirborneSpeedWithTpf() throws IOException {
+    void sourceUsesAirborneSpeedWithoutTpf() throws IOException {
         Path source = Path.of("src/main/java/com/fps/player/PlayerControlState.java");
         String content = Files.readString(source);
-        assertTrue(content.contains("airborneSpeed * tpf"),
-                "Airborne walk direction must include tpf scaling (per KL-018)");
+        assertTrue(content.contains(".mult(airborneSpeed)"),
+                "Airborne walk direction must use airborneSpeed without tpf "
+                        + "(BetterCharacterControl.setWalkDirection() is already framerate-independent)");
+        assertFalse(content.contains("airborneSpeed * tpf"),
+                "Airborne walk direction must NOT include tpf scaling — "
+                        + "setWalkDirection() handles framerate independence internally");
     }
 
     // ------------------------------------------------------------------ //
