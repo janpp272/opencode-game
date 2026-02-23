@@ -81,6 +81,7 @@ class MainTest {
         int controlPos = content.indexOf("stateManager.attach(new PlayerControlState())");
         int inventoryPos = content.indexOf("stateManager.attach(new InventoryState())");
         int weaponPos = content.indexOf("stateManager.attach(new WeaponState())");
+        int hudPos = content.indexOf("stateManager.attach(new HudState())");
 
         assertTrue(bulletPos > 0, "BulletAppState must be attached via stateManager");
         assertTrue(mapPos > 0, "MapState must be attached via stateManager");
@@ -88,6 +89,7 @@ class MainTest {
         assertTrue(controlPos > 0, "PlayerControlState must be attached via stateManager");
         assertTrue(inventoryPos > 0, "InventoryState must be attached via stateManager");
         assertTrue(weaponPos > 0, "WeaponState must be attached via stateManager");
+        assertTrue(hudPos > 0, "HudState must be attached via stateManager");
 
         assertTrue(bulletPos < mapPos,
                 "BulletAppState must be registered before MapState");
@@ -99,6 +101,8 @@ class MainTest {
                 "PlayerControlState must be registered before InventoryState");
         assertTrue(inventoryPos < weaponPos,
                 "InventoryState must be registered before WeaponState");
+        assertTrue(weaponPos < hudPos,
+                "WeaponState must be registered before HudState");
     }
 
     @Test
@@ -121,5 +125,13 @@ class MainTest {
         String content = Files.readString(buildFile);
         assertTrue(content.contains("jme3-jbullet:"),
                 "build.gradle.kts must declare jme3-jbullet dependency");
+    }
+
+    @Test
+    void mainImportsHudState() throws IOException {
+        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
+        String content = Files.readString(mainSource);
+        assertTrue(content.contains("import com.fps.hud.HudState;"),
+                "Main.java must import HudState");
     }
 }

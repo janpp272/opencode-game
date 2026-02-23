@@ -94,6 +94,14 @@ public class WeaponState extends BaseAppState implements ActionListener {
     // -- Weapon tracking ------------------------------------------------
     private Weapon activeWeapon;
 
+    /**
+     * Returns the currently active weapon, or {@code null} if no weapon is active.
+     * Used by HudState to display ammo count and reload status.
+     */
+    public Weapon getActiveWeapon() {
+        return activeWeapon;
+    }
+
     // -- Animation offsets ----------------------------------------------
     private float recoilOffset;
     private float reloadAnimOffset;

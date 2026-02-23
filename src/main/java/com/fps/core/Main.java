@@ -1,5 +1,6 @@
 package com.fps.core;
 
+import com.fps.hud.HudState;
 import com.fps.inventory.InventoryState;
 import com.fps.player.PlayerControlState;
 import com.fps.player.PlayerInputState;
@@ -52,6 +53,7 @@ public class Main extends SimpleApplication {
         // 4. PlayerControlState — processes input and drives camera/movement.
         // 5. InventoryState — manages hotbar inventory and slot-switching input.
         // 6. WeaponState — manages active weapon lifecycle, firing, and reload.
+        // 7. HudState — displays crosshair, ammo counter, hotbar, reload indicator.
         BulletAppState bulletAppState = new BulletAppState();
         bulletAppState.setDebugEnabled(PHYSICS_DEBUG);
         stateManager.attach(bulletAppState);
@@ -60,6 +62,7 @@ public class Main extends SimpleApplication {
         stateManager.attach(new PlayerControlState());
         stateManager.attach(new InventoryState());
         stateManager.attach(new WeaponState());
+        stateManager.attach(new HudState());
 
         LOG.info("FPS game initialization complete");
     }
