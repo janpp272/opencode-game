@@ -1,5 +1,6 @@
 package com.fps.core;
 
+import com.fps.enemy.EnemyState;
 import com.fps.hud.HudState;
 import com.fps.inventory.InventoryState;
 import com.fps.player.PlayerControlState;
@@ -47,7 +48,7 @@ public class Main extends SimpleApplication {
         setDisplayStatView(false);
         setDisplayFps(false);
 
-        // Register AppStates in dependency order (ADR-004):
+        // Register AppStates in dependency order (ADR-004, ADR-008):
         // 1. BulletAppState — creates and manages the PhysicsSpace.
         //    Must be first so the physics space exists before any
         //    AppState attempts to add physics controls to it.
@@ -57,8 +58,9 @@ public class Main extends SimpleApplication {
         // 4. PlayerControlState — processes input and drives camera/movement.
         // 5. InventoryState — manages hotbar inventory and slot-switching input.
         // 6. WeaponState — manages active weapon lifecycle, firing, and reload.
-        // 7. HudState — displays crosshair, ammo counter, hotbar, reload indicator.
-        // 8. DebugState — F5 toggle for debug visualizations (stats, FPS, physics wireframes).
+        // 7. EnemyState — spawns enemy with patrol and animation controls.
+        // 8. HudState — displays crosshair, ammo counter, hotbar, reload indicator.
+        // 9. DebugState — F5 toggle for debug visualizations (stats, FPS, physics wireframes).
         BulletAppState bulletAppState = new BulletAppState();
         bulletAppState.setDebugEnabled(PHYSICS_DEBUG);
         stateManager.attach(bulletAppState);
@@ -67,6 +69,7 @@ public class Main extends SimpleApplication {
         stateManager.attach(new PlayerControlState());
         stateManager.attach(new InventoryState());
         stateManager.attach(new WeaponState());
+        stateManager.attach(new EnemyState());
         stateManager.attach(new HudState());
         stateManager.attach(new DebugState());
 

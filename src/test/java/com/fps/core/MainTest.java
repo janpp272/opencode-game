@@ -81,6 +81,7 @@ class MainTest {
         int controlPos = content.indexOf("stateManager.attach(new PlayerControlState())");
         int inventoryPos = content.indexOf("stateManager.attach(new InventoryState())");
         int weaponPos = content.indexOf("stateManager.attach(new WeaponState())");
+        int enemyPos = content.indexOf("stateManager.attach(new EnemyState())");
         int hudPos = content.indexOf("stateManager.attach(new HudState())");
 
         assertTrue(bulletPos > 0, "BulletAppState must be attached via stateManager");
@@ -89,6 +90,7 @@ class MainTest {
         assertTrue(controlPos > 0, "PlayerControlState must be attached via stateManager");
         assertTrue(inventoryPos > 0, "InventoryState must be attached via stateManager");
         assertTrue(weaponPos > 0, "WeaponState must be attached via stateManager");
+        assertTrue(enemyPos > 0, "EnemyState must be attached via stateManager");
         assertTrue(hudPos > 0, "HudState must be attached via stateManager");
 
         assertTrue(bulletPos < mapPos,
@@ -101,8 +103,10 @@ class MainTest {
                 "PlayerControlState must be registered before InventoryState");
         assertTrue(inventoryPos < weaponPos,
                 "InventoryState must be registered before WeaponState");
-        assertTrue(weaponPos < hudPos,
-                "WeaponState must be registered before HudState");
+        assertTrue(weaponPos < enemyPos,
+                "WeaponState must be registered before EnemyState");
+        assertTrue(enemyPos < hudPos,
+                "EnemyState must be registered before HudState");
     }
 
     @Test
