@@ -3,6 +3,7 @@ package com.fps.hud;
 import com.fps.inventory.Inventory;
 import com.fps.inventory.InventoryState;
 import com.fps.inventory.Item;
+import com.fps.player.PlayerHealthState;
 import com.fps.weapon.Weapon;
 import com.fps.weapon.WeaponState;
 import com.jme3.app.Application;
@@ -22,7 +23,8 @@ import java.util.logging.Logger;
 
 /**
  * HUD overlay AppState that displays crosshair, ammo counter, reload indicator,
- * and low-ammo warning. Pure read-only consumer of WeaponState.
+ * low-ammo warning, health display, and death screen. Pure read-only consumer
+ * of WeaponState, InventoryState, and PlayerHealthState.
  *
  * <p>All elements are BitmapText attached to the guiNode. No external
  * UI framework — pure jME BitmapText only.
@@ -42,6 +44,8 @@ import java.util.logging.Logger;
  *   <li>REQ-008-11: Cleanup removes all HUD elements</li>
  *   <li>REQ-008-12: Distinct positioning to avoid overlapping</li>
  *   <li>REQ-008-13: Low-ammo warning color</li>
+ *   <li>REQ-013-16: Health display from PlayerHealthState</li>
+ *   <li>REQ-013-17: Death screen when player dies</li>
  * </ul>
  */
 public class HudState extends BaseAppState {
@@ -65,6 +69,15 @@ public class HudState extends BaseAppState {
 
     /** Crosshair symbol. */
     public static final String CROSSHAIR_TEXT = "+";
+
+    /** Death message text displayed when the player dies. */
+    public static final String DEATH_MESSAGE_TEXT = "You Died";
+
+    /** Health display prefix. */
+    public static final String HEALTH_PREFIX = "HP: ";
+
+    /** Death message color. */
+    public static final ColorRGBA DEATH_MESSAGE_COLOR = ColorRGBA.Red;
 
     /** Number of hotbar slots. */
     public static final int SLOT_COUNT = 9;
@@ -92,6 +105,8 @@ public class HudState extends BaseAppState {
     private BitmapText crosshair;
     private BitmapText ammoCounter;
     private BitmapText reloadIndicator;
+    private BitmapText healthText;
+    private BitmapText deathMessage;
 
     // -- Hotbar elements --
     private Geometry[] slotBackgrounds;
@@ -137,6 +152,25 @@ public class HudState extends BaseAppState {
         reloadIndicator.setLocalTranslation(ammoX, ammoY + 30f, 0);
         reloadIndicator.setCullHint(Spatial.CullHint.Always); // Hidden initially
         guiNode.attachChild(reloadIndicator);
+
+        // -- Health display (lower-left) --
+        healthText = new BitmapText(guiFont);
+        healthText.setText(HEALTH_PREFIX + PlayerHealthState.MAX_HEALTH);
+        healthText.setSize(guiFont.getCharSet().getRenderedSize());
+        healthText.setColor(ColorRGBA.White);
+        healthText.setLocalTranslation(20f, 50f, 2);
+        guiNode.attachChild(healthText);
+
+        // -- Death message (centered, large, red, initially hidden) --
+        deathMessage = new BitmapText(guiFont);
+        deathMessage.setText(DEATH_MESSAGE_TEXT);
+        deathMessage.setSize(guiFont.getCharSet().getRenderedSize() * 3f);
+        deathMessage.setColor(DEATH_MESSAGE_COLOR);
+        float deathX = settings.getWidth() / 2f - deathMessage.getLineWidth() / 2f;
+        float deathY = settings.getHeight() / 2f + deathMessage.getLineHeight() / 2f;
+        deathMessage.setLocalTranslation(deathX, deathY, 3);
+        deathMessage.setCullHint(Spatial.CullHint.Always); // Hidden initially
+        guiNode.attachChild(deathMessage);
 
         // -- Hotbar (bottom-center, 9 slots) --
         float totalWidth = SLOT_COUNT * SLOT_WIDTH + (SLOT_COUNT - 1) * SLOT_GAP;
@@ -190,6 +224,8 @@ public class HudState extends BaseAppState {
         crosshair.removeFromParent();
         ammoCounter.removeFromParent();
         reloadIndicator.removeFromParent();
+        healthText.removeFromParent();
+        deathMessage.removeFromParent();
 
         // Cleanup hotbar elements
         for (int i = 0; i < SLOT_COUNT; i++) {
@@ -197,6 +233,16 @@ public class HudState extends BaseAppState {
             slotNumbers[i].removeFromParent();
             slotItemNames[i].removeFromParent();
         }
+
+        crosshair = null;
+        ammoCounter = null;
+        reloadIndicator = null;
+        healthText = null;
+        deathMessage = null;
+        slotBackgrounds = null;
+        slotNumbers = null;
+        slotItemNames = null;
+        slotMaterials = null;
 
         LOG.info("HudState cleanup complete");
     }
@@ -215,6 +261,16 @@ public class HudState extends BaseAppState {
     public void update(float tpf) {
         if (!isEnabled()) {
             return;
+        }
+
+        // -- Update health display and death screen --
+        PlayerHealthState playerHealthState = getState(PlayerHealthState.class);
+        if (playerHealthState != null) {
+            healthText.setText(HEALTH_PREFIX + playerHealthState.getHealth());
+
+            if (!playerHealthState.isAlive()) {
+                deathMessage.setCullHint(Spatial.CullHint.Inherit);
+            }
         }
 
         WeaponState weaponState = getState(WeaponState.class);
