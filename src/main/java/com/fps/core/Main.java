@@ -1,5 +1,6 @@
 package com.fps.core;
 
+import com.fps.inventory.InventoryState;
 import com.fps.player.PlayerControlState;
 import com.fps.player.PlayerInputState;
 import com.fps.shooting.ShootingState;
@@ -49,13 +50,15 @@ public class Main extends SimpleApplication {
         //    lighting, sky color).
         // 3. PlayerInputState — declares all named input mappings.
         // 4. PlayerControlState — processes input and drives camera/movement.
-        // 5. ShootingState — handles shooting input and muzzle flash effect.
+        // 5. InventoryState — manages hotbar inventory and slot-switching input.
+        // 6. ShootingState — handles shooting input and muzzle flash effect.
         BulletAppState bulletAppState = new BulletAppState();
         bulletAppState.setDebugEnabled(PHYSICS_DEBUG);
         stateManager.attach(bulletAppState);
         stateManager.attach(new MapState());
         stateManager.attach(new PlayerInputState());
         stateManager.attach(new PlayerControlState());
+        stateManager.attach(new InventoryState());
         stateManager.attach(new ShootingState());
 
         LOG.info("FPS game initialization complete");
