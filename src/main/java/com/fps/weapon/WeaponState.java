@@ -28,7 +28,8 @@ import java.nio.ByteBuffer;
 import java.util.logging.Logger;
 
 /**
- * Manages the active weapon lifecycle: firing, reloading, and weapon switching.
+ * Manages the active weapon lifecycle: firing, reloading, weapon switching,
+ * 3D weapon model positioning, recoil animation, and reload animation.
  *
  * <p>Each frame, queries {@link InventoryState} for the active hotbar item.
  * If the active item is a {@link Weapon}, this state manages its fire/reload
@@ -37,6 +38,11 @@ import java.util.logging.Logger;
  *
  * <p>Owns the {@code MAPPING_SHOOT} (left mouse button) and
  * {@code MAPPING_RELOAD} (R key) input mappings.
+ *
+ * <p>The 3D weapon model is created via {@link WeaponModelFactory} and
+ * positioned relative to the camera every frame using the camera-following
+ * Node pattern (KL-007). Recoil and reload animations are driven by
+ * offset fields that lerp back to zero over time.
  *
  * <p>Migrates muzzle flash (ParticleEmitter) and gunshot sound (AudioNode)
  * from the former ShootingState. The muzzle flash follows the camera via a
@@ -50,6 +56,7 @@ import java.util.logging.Logger;
  *   <li>REQ-007-11: Input mappings are public static final, cleaned up</li>
  *   <li>REQ-007-12: ShootingState replaced by WeaponState</li>
  *   <li>REQ-007-13: Registered in Main after InventoryState</li>
+ *   <li>REQ-007-14: 3D handgun model with recoil and reload animation</li>
  *   <li>REQ-007-16: Weapon switching preserves ammo state</li>
  * </ul>
  */
@@ -63,6 +70,15 @@ public class WeaponState extends BaseAppState implements ActionListener {
     /** Named input mapping for the reload action (R key). */
     public static final String MAPPING_RELOAD = "Reload";
 
+    /** Camera-forward offset for weapon model positioning. */
+    public static final float WEAPON_FORWARD_OFFSET = 1.0f;
+
+    /** Camera-downward offset for weapon model positioning. */
+    public static final float WEAPON_DOWN_OFFSET = 0.5f;
+
+    /** Camera-rightward offset for weapon model positioning. */
+    public static final float WEAPON_RIGHT_OFFSET = 0.4f;
+
     // -- Runtime references (set during initialize) --------------------
     private InputManager inputManager;
     private Camera cam;
@@ -73,9 +89,14 @@ public class WeaponState extends BaseAppState implements ActionListener {
     // -- Scene graph nodes ---------------------------------------------
     private Node flashNode;
     private ParticleEmitter emitter;
+    private Node weaponModelNode;
 
     // -- Weapon tracking ------------------------------------------------
     private Weapon activeWeapon;
+
+    // -- Animation offsets ----------------------------------------------
+    private float recoilOffset;
+    private float reloadAnimOffset;
 
     // ------------------------------------------------------------------ //
     //  BaseAppState lifecycle
@@ -129,6 +150,11 @@ public class WeaponState extends BaseAppState implements ActionListener {
         shotSound.setLooping(false);
         shotSound.setVolume(0.5f);
 
+        // -- 3D weapon model (KL-020, KL-007) --------------------------------
+        weaponModelNode = WeaponModelFactory.createHandgunModel(app.getAssetManager());
+        Node rootNode = (Node) app.getViewPort().getScenes().get(0);
+        rootNode.attachChild(weaponModelNode);
+
         // -- Initial weapon from inventory --------------------------------
         InventoryState inventoryState = getState(InventoryState.class);
         if (inventoryState != null) {
@@ -138,7 +164,12 @@ public class WeaponState extends BaseAppState implements ActionListener {
             }
         }
 
-        LOG.info("WeaponState initialization complete — muzzle flash, sound, and input ready");
+        // Show weapon model only if there is an active weapon initially
+        if (activeWeapon == null) {
+            weaponModelNode.setCullHint(com.jme3.scene.Spatial.CullHint.Always);
+        }
+
+        LOG.info("WeaponState initialization complete — model, muzzle flash, sound, and input ready");
     }
 
     @Override
@@ -154,8 +185,9 @@ public class WeaponState extends BaseAppState implements ActionListener {
             inputManager.deleteMapping(MAPPING_RELOAD);
         }
 
-        // Detach flash node from the scene graph
+        // Detach scene graph nodes
         flashNode.removeFromParent();
+        weaponModelNode.removeFromParent();
 
         LOG.info("WeaponState cleanup complete");
     }
@@ -193,6 +225,9 @@ public class WeaponState extends BaseAppState implements ActionListener {
                 activeWeapon = currentWeapon;
                 if (activeWeapon != null) {
                     LOG.info("Equipping weapon: " + activeWeapon.getName());
+                    weaponModelNode.setCullHint(com.jme3.scene.Spatial.CullHint.Inherit);
+                } else {
+                    weaponModelNode.setCullHint(com.jme3.scene.Spatial.CullHint.Always);
                 }
             }
         }
@@ -202,11 +237,38 @@ public class WeaponState extends BaseAppState implements ActionListener {
             activeWeapon.update(tpf);
         }
 
-        // -- Position flash node relative to camera (KL-007) --------------
-        Vector3f flashPos = cam.getLocation()
-                .add(cam.getDirection().mult(1.5f))
-                .add(cam.getUp().mult(-0.3f))
-                .add(cam.getLeft().mult(-0.4f));
+        // -- Animate recoil (recover toward 0) ----------------------------
+        if (recoilOffset < 0) {
+            recoilOffset += tpf * 0.5f;
+            if (recoilOffset > 0) {
+                recoilOffset = 0f;
+            }
+        }
+
+        // -- Animate reload offset ----------------------------------------
+        if (activeWeapon != null && activeWeapon.isReloading()) {
+            reloadAnimOffset = -0.3f;
+        } else if (reloadAnimOffset < 0) {
+            reloadAnimOffset += tpf * 0.3f;
+            if (reloadAnimOffset > 0) {
+                reloadAnimOffset = 0f;
+            }
+        }
+
+        // -- Position weapon model relative to camera (KL-007) ------------
+        Vector3f weaponPos = cam.getLocation()
+                .add(cam.getDirection().mult(WEAPON_FORWARD_OFFSET))
+                .add(cam.getUp().mult(-WEAPON_DOWN_OFFSET))
+                .add(cam.getLeft().mult(-WEAPON_RIGHT_OFFSET));
+        // Apply recoil offset (backward along camera direction)
+        weaponPos.addLocal(cam.getDirection().mult(recoilOffset));
+        // Apply reload animation offset (downward)
+        weaponPos.addLocal(cam.getUp().mult(reloadAnimOffset));
+        weaponModelNode.setLocalTranslation(weaponPos);
+        weaponModelNode.setLocalRotation(cam.getRotation());
+
+        // -- Position flash node at barrel tip ----------------------------
+        Vector3f flashPos = weaponPos.add(cam.getDirection().mult(0.6f));
         flashNode.setLocalTranslation(flashPos);
         flashNode.lookAt(flashPos.add(cam.getDirection()), cam.getUp());
     }
@@ -225,6 +287,7 @@ public class WeaponState extends BaseAppState implements ActionListener {
             if (activeWeapon != null && activeWeapon.fire()) {
                 emitter.emitAllParticles();
                 shotSound.playInstance();
+                recoilOffset = -0.05f;
             }
         } else if (MAPPING_RELOAD.equals(name)) {
             if (activeWeapon != null) {
