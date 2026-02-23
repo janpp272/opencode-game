@@ -1,6 +1,7 @@
 package com.fps.hud;
 
 import com.jme3.app.state.BaseAppState;
+import com.jme3.math.ColorRGBA;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -88,5 +89,77 @@ class HudStateTest {
         assertTrue(Modifier.isPublic(lowField.getModifiers()));
         assertTrue(Modifier.isStatic(lowField.getModifiers()));
         assertTrue(Modifier.isFinal(lowField.getModifiers()));
+    }
+
+    // --- TICKET-008-02: Hotbar tests ---
+
+    @Test
+    void hudStateHasSlotCountConstant() throws NoSuchFieldException {
+        Field field = HudState.class.getDeclaredField("SLOT_COUNT");
+        assertTrue(Modifier.isPublic(field.getModifiers()));
+        assertTrue(Modifier.isStatic(field.getModifiers()));
+        assertTrue(Modifier.isFinal(field.getModifiers()));
+        assertEquals(int.class, field.getType());
+    }
+
+    @Test
+    void slotCountValueIs9() {
+        assertEquals(9, HudState.SLOT_COUNT, "SLOT_COUNT must be 9");
+    }
+
+    @Test
+    void hudStateHasSlotDimensionConstants() throws NoSuchFieldException {
+        Field widthField = HudState.class.getDeclaredField("SLOT_WIDTH");
+        assertTrue(Modifier.isPublic(widthField.getModifiers()));
+        assertTrue(Modifier.isStatic(widthField.getModifiers()));
+        assertTrue(Modifier.isFinal(widthField.getModifiers()));
+        assertEquals(float.class, widthField.getType());
+
+        Field heightField = HudState.class.getDeclaredField("SLOT_HEIGHT");
+        assertTrue(Modifier.isPublic(heightField.getModifiers()));
+        assertTrue(Modifier.isStatic(heightField.getModifiers()));
+        assertTrue(Modifier.isFinal(heightField.getModifiers()));
+        assertEquals(float.class, heightField.getType());
+
+        Field gapField = HudState.class.getDeclaredField("SLOT_GAP");
+        assertTrue(Modifier.isPublic(gapField.getModifiers()));
+        assertTrue(Modifier.isStatic(gapField.getModifiers()));
+        assertTrue(Modifier.isFinal(gapField.getModifiers()));
+        assertEquals(float.class, gapField.getType());
+    }
+
+    @Test
+    void hudStateHasSlotColorConstants() throws NoSuchFieldException {
+        Field activeField = HudState.class.getDeclaredField("SLOT_COLOR_ACTIVE");
+        assertTrue(Modifier.isPublic(activeField.getModifiers()));
+        assertTrue(Modifier.isStatic(activeField.getModifiers()));
+        assertTrue(Modifier.isFinal(activeField.getModifiers()));
+        assertEquals(ColorRGBA.class, activeField.getType());
+
+        Field inactiveField = HudState.class.getDeclaredField("SLOT_COLOR_INACTIVE");
+        assertTrue(Modifier.isPublic(inactiveField.getModifiers()));
+        assertTrue(Modifier.isStatic(inactiveField.getModifiers()));
+        assertTrue(Modifier.isFinal(inactiveField.getModifiers()));
+        assertEquals(ColorRGBA.class, inactiveField.getType());
+    }
+
+    @Test
+    void hudStateUsesUnshadedMaterial() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("Unshaded.j3md"),
+                "HudState must use Unshaded.j3md for slot backgrounds");
+        assertFalse(content.contains("Lighting.j3md"),
+                "HudState must NOT use Lighting.j3md (HUD is 2D overlay)");
+    }
+
+    @Test
+    void hudStateImportsInventory() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("import com.fps.inventory.InventoryState;"),
+                "HudState must import InventoryState for hotbar data");
+        assertTrue(content.contains("import com.fps.inventory.Inventory;"),
+                "HudState must import Inventory for hotbar data");
     }
 }
