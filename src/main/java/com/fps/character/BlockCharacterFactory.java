@@ -105,14 +105,13 @@ public class BlockCharacterFactory {
     //  Legs:  y=0.0  to y=0.5   (height 0.5)
     //  Gap:   y=0.5  to y=0.6   (hip gap 0.1)
     //  Body:  y=0.6  to y=1.2   (height 0.6)
-    //  Gap:   y=1.2  to y=1.4   (neck gap 0.2)
-    //  Head:  y=1.4  to y=1.8   (height 0.4)
+    //  Head:  y=1.2  to y=1.6   (height 0.4, sits directly on body)
     //
-    //  Total: 1.8 units
+    //  Total: 1.6 units
     // ================================================================== //
 
     /** Y coordinate of the center of the head. */
-    private static final float HEAD_CENTER_Y = 1.6f;
+    private static final float HEAD_CENTER_Y = 1.4f;
 
     /** Y coordinate of the center of the body. */
     private static final float BODY_CENTER_Y = 0.9f;

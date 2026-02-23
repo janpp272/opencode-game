@@ -130,8 +130,8 @@ public class CirclePatrolControl extends AbstractControl {
      *   <li>The position is computed: {@code x = center.x + radius * cos(angle)},
      *       {@code z = center.z + radius * sin(angle)}</li>
      *   <li>The Spatial's local translation is set to the computed position</li>
-     *   <li>The Spatial is rotated to face the tangent direction (angle + PI/2
-     *       around the Y axis)</li>
+     *   <li>The Spatial is rotated to face the tangent direction ({@code -angle}
+     *       around the Y axis, since jME's default forward is +Z)</li>
      * </ol>
      *
      * <p>tpf scaling is correct here per ADR-008 — we use
@@ -152,9 +152,15 @@ public class CirclePatrolControl extends AbstractControl {
         // Set the Spatial's position
         getSpatial().setLocalTranslation(x, y, z);
 
-        // Face the tangent direction (perpendicular to the radius vector).
-        // At angle theta, the tangent direction is theta + PI/2.
-        float facingAngle = angle + (float) Math.PI / 2f;
+        // Face the tangent direction (direction of travel).
+        // Position on the circle at angle theta: (cos(theta), 0, sin(theta)).
+        // The tangent (velocity) direction is (-sin(theta), 0, cos(theta)).
+        // jME's default "forward" for a model is +Z = (0, 0, 1).
+        // The tangent direction (-sin(theta), 0, cos(theta)) corresponds to
+        // a rotation of -theta around the Y axis from the default +Z forward,
+        // since rotating +Z by -theta around Y gives:
+        //   (sin(-theta), 0, cos(-theta)) = (-sin(theta), 0, cos(theta)).
+        float facingAngle = -angle;
         Quaternion rotation = new Quaternion().fromAngleAxis(facingAngle, Vector3f.UNIT_Y);
         getSpatial().setLocalRotation(rotation);
     }
