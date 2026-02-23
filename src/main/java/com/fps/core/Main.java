@@ -3,7 +3,7 @@ package com.fps.core;
 import com.fps.inventory.InventoryState;
 import com.fps.player.PlayerControlState;
 import com.fps.player.PlayerInputState;
-import com.fps.shooting.ShootingState;
+import com.fps.weapon.WeaponState;
 import com.fps.map.MapState;
 import com.jme3.app.SimpleApplication;
 import com.jme3.bullet.BulletAppState;
@@ -51,7 +51,7 @@ public class Main extends SimpleApplication {
         // 3. PlayerInputState — declares all named input mappings.
         // 4. PlayerControlState — processes input and drives camera/movement.
         // 5. InventoryState — manages hotbar inventory and slot-switching input.
-        // 6. ShootingState — handles shooting input and muzzle flash effect.
+        // 6. WeaponState — manages active weapon lifecycle, firing, and reload.
         BulletAppState bulletAppState = new BulletAppState();
         bulletAppState.setDebugEnabled(PHYSICS_DEBUG);
         stateManager.attach(bulletAppState);
@@ -59,7 +59,7 @@ public class Main extends SimpleApplication {
         stateManager.attach(new PlayerInputState());
         stateManager.attach(new PlayerControlState());
         stateManager.attach(new InventoryState());
-        stateManager.attach(new ShootingState());
+        stateManager.attach(new WeaponState());
 
         LOG.info("FPS game initialization complete");
     }
