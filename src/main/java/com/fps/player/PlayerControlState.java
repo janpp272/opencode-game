@@ -77,7 +77,7 @@ public class PlayerControlState extends BaseAppState
     public static final float EYE_HEIGHT = 1.6f;
 
     /** Movement speed in world units per second. */
-    public static final float MOVE_SPEED = 10f;
+    public static final float MOVE_SPEED = 60f;
 
     /** Initial spawn position for the player (read from MapState). */
     public static final Vector3f SPAWN_POINT = MapState.SPAWN_POINT;
@@ -282,10 +282,10 @@ public class PlayerControlState extends BaseAppState
                 rotateYaw(-value * sensitivity);
                 break;
             case PlayerInputState.MAPPING_LOOK_UP:
-                rotatePitch(value * sensitivity);
+                rotatePitch(-value * sensitivity);
                 break;
             case PlayerInputState.MAPPING_LOOK_DOWN:
-                rotatePitch(-value * sensitivity);
+                rotatePitch(value * sensitivity);
                 break;
             default:
                 break;
