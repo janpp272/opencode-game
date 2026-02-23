@@ -289,4 +289,137 @@ class MapStateTest {
         assertTrue(content.contains("createBuilding("),
                 "Building should be created via a factory method for modularity");
     }
+
+    // ------------------------------------------------------------------ //
+    //  Obstacles structure (TICKET-005-03, AC-01 through AC-08)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceContainsObstaclesNode() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("\"ObstaclesNode\""),
+                "MapState must create an ObstaclesNode for obstacles");
+    }
+
+    @Test
+    void sourceAttachesObstaclesNodeToMapNode() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("mapNode.attachChild(obstaclesNode)"),
+                "ObstaclesNode must be attached as a child of MapNode");
+    }
+
+    @Test
+    void sourceContainsFreestandingWall() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("\"FreestandingWall\""),
+                "MapState must create a FreestandingWall geometry (AC-01)");
+    }
+
+    @Test
+    void sourceContainsCrateSmall() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("\"CrateSmall\""),
+                "MapState must create a CrateSmall geometry (AC-02)");
+    }
+
+    @Test
+    void sourceContainsCrateLarge() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("\"CrateLarge\""),
+                "MapState must create a CrateLarge geometry (AC-02)");
+    }
+
+    @Test
+    void sourceContainsRamp() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("\"Ramp\""),
+                "MapState must create a Ramp geometry (AC-03)");
+    }
+
+    @Test
+    void sourceUsesCreateObstaclesFactory() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("createObstacles("),
+                "Obstacles should be created via a factory method for modularity");
+    }
+
+    @Test
+    void sourceUsesCreateRampFactory() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("createRamp("),
+                "Ramp should be created via a dedicated factory method for modularity");
+    }
+
+    @Test
+    void sourceUsesCreateObstacleBoxFactory() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("createObstacleBox("),
+                "Obstacle boxes should be created via a factory method for modularity");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Obstacle physics (TICKET-005-03, AC-04, AC-05)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceAddsObstaclePhysics() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        // Count occurrences of addStaticPhysics to ensure obstacle surfaces are covered
+        // Original: ground(1) + 4 perimeter walls(4) = 5
+        // Building: floor(1) + roof(1) + 3 solid walls(3) + 2 doorway segments(2) + lintel(1) = 8
+        // Obstacles: freestandingWall(1) + crateSmall(1) + crateLarge(1) + ramp(1) = 4
+        // Total = 17
+        int count = 0;
+        int idx = 0;
+        while ((idx = content.indexOf("addStaticPhysics(", idx)) != -1) {
+            count++;
+            idx++;
+        }
+        assertTrue(count >= 17,
+                "Expected at least 17 addStaticPhysics calls (5 ground/walls + 8 building + 4 obstacles), found " + count);
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Obstacle materials (TICKET-005-03, AC-07)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceHasObstacleColors() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("CRATE_COLOR"),
+                "Obstacles must define a crate color constant");
+        assertTrue(content.contains("OBSTACLE_WALL_COLOR"),
+                "Obstacles must define a wall color constant");
+        assertTrue(content.contains("RAMP_COLOR"),
+                "Obstacles must define a ramp color constant");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Ramp angle (TICKET-005-03, AC-03 — ≤45° for BetterCharacterControl)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceHasRampAngleWithin45Degrees() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        // Verify the ramp uses a rotation and the angle is ≤45°
+        assertTrue(content.contains("Quaternion"),
+                "Ramp must use a Quaternion for rotation");
+        assertTrue(content.contains("fromAngleAxis"),
+                "Ramp must use fromAngleAxis for rotation");
+        // Verify the angle is 30° (well under 45°)
+        assertTrue(content.contains("Math.toRadians(30)"),
+                "Ramp angle should be 30° (≤45° for BetterCharacterControl compatibility)");
+    }
 }

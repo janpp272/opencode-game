@@ -9,6 +9,7 @@ import com.jme3.light.AmbientLight;
 import com.jme3.light.DirectionalLight;
 import com.jme3.material.Material;
 import com.jme3.math.ColorRGBA;
+import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
@@ -35,15 +36,20 @@ import java.util.logging.Logger;
  *   │   ├── SouthWall (Geometry)
  *   │   ├── EastWall (Geometry)
  *   │   └── WestWall (Geometry)
- *   └── BuildingNode
- *       ├── BuildingFloor (Geometry)
- *       ├── BuildingRoof (Geometry)
- *       ├── BuildingWallSouth (Geometry)
- *       ├── BuildingWallEast (Geometry)
- *       ├── BuildingWallWest (Geometry)
- *       ├── BuildingDoorwayLeft (Geometry)
- *       ├── BuildingDoorwayRight (Geometry)
- *       └── BuildingDoorwayLintel (Geometry)
+ *   ├── BuildingNode
+ *   │   ├── BuildingFloor (Geometry)
+ *   │   ├── BuildingRoof (Geometry)
+ *   │   ├── BuildingWallSouth (Geometry)
+ *   │   ├── BuildingWallEast (Geometry)
+ *   │   ├── BuildingWallWest (Geometry)
+ *   │   ├── BuildingDoorwayLeft (Geometry)
+ *   │   ├── BuildingDoorwayRight (Geometry)
+ *   │   └── BuildingDoorwayLintel (Geometry)
+ *   └── ObstaclesNode
+ *       ├── FreestandingWall (Geometry)
+ *       ├── CrateSmall (Geometry)
+ *       ├── CrateLarge (Geometry)
+ *       └── Ramp (Geometry)
  * </pre>
  *
  * <p>Requirements addressed:
@@ -51,9 +57,10 @@ import java.util.logging.Logger;
  *   <li>REQ-005-01: Outdoor map with ground plane</li>
  *   <li>REQ-005-02: Perimeter walls enclosing ~60×60 unit area</li>
  *   <li>REQ-005-03: Building with enterable doorway</li>
+ *   <li>REQ-005-04: Obstacles — freestanding walls, crates, and ramp</li>
  *   <li>REQ-005-05: RigidBodyControl for static geometry collision</li>
  *   <li>REQ-005-06: Programmatic materials only (no external file loading)</li>
- *   <li>REQ-005-07: Modular Node hierarchy (MapNode → GroundNode, WallsNode, BuildingNode)</li>
+ *   <li>REQ-005-07: Modular Node hierarchy (MapNode → GroundNode, WallsNode, BuildingNode, ObstaclesNode)</li>
  *   <li>REQ-005-08: SPAWN_POINT constant for player positioning</li>
  * </ul>
  */
@@ -98,6 +105,15 @@ public class MapState extends BaseAppState {
 
     /** Lighter gray for the building floor. */
     private static final ColorRGBA BUILDING_FLOOR_COLOR = new ColorRGBA(0.6f, 0.6f, 0.55f, 1.0f);
+
+    /** Brown color for crates. */
+    private static final ColorRGBA CRATE_COLOR = new ColorRGBA(0.55f, 0.35f, 0.15f, 1.0f);
+
+    /** Gray color for freestanding obstacle walls. */
+    private static final ColorRGBA OBSTACLE_WALL_COLOR = new ColorRGBA(0.45f, 0.45f, 0.45f, 1.0f);
+
+    /** Dark gray color for the ramp. */
+    private static final ColorRGBA RAMP_COLOR = new ColorRGBA(0.5f, 0.5f, 0.45f, 1.0f);
 
     // ------------------------------------------------------------------ //
     //  Spawn point
@@ -169,6 +185,10 @@ public class MapState extends BaseAppState {
         Node buildingNode = createBuilding(app, bulletAppState);
         mapNode.attachChild(buildingNode);
 
+        // -- Obstacles (walls, crates, ramp) ---------------------------
+        Node obstaclesNode = createObstacles(app, bulletAppState);
+        mapNode.attachChild(obstaclesNode);
+
         // -- Lighting --------------------------------------------------
         ambientLight = new AmbientLight();
         ambientLight.setColor(new ColorRGBA(0.4f, 0.4f, 0.4f, 1.0f));
@@ -183,7 +203,7 @@ public class MapState extends BaseAppState {
         rootNode.addLight(ambientLight);
         rootNode.addLight(directionalLight);
 
-        LOG.info("MapState initialization complete — ground plane 60x60, 4 perimeter walls");
+        LOG.info("MapState initialization complete — ground plane 60x60, 4 perimeter walls, building, obstacles");
     }
 
     @Override
@@ -422,6 +442,139 @@ public class MapState extends BaseAppState {
         geom.setMaterial(mat);
         geom.setLocalTranslation(position);
         return geom;
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Obstacle factory
+    // ------------------------------------------------------------------ //
+
+    /**
+     * Creates the obstacles Node containing freestanding walls, crates, and a
+     * ramp. All geometry is built in local space and the parent Node is
+     * positioned at the origin (obstacles use absolute map coordinates).
+     *
+     * <p>Scene graph structure:
+     * <pre>
+     *   ObstaclesNode
+     *   ├── FreestandingWall (Geometry)
+     *   ├── CrateSmall (Geometry)
+     *   ├── CrateLarge (Geometry)
+     *   └── Ramp (Geometry)
+     * </pre>
+     *
+     * @param app            the application (for asset manager access)
+     * @param bulletAppState the physics state for registering collision bodies
+     * @return the configured ObstaclesNode
+     */
+    private Node createObstacles(Application app, BulletAppState bulletAppState) {
+        Node obstaclesNode = new Node("ObstaclesNode");
+
+        // -- Freestanding wall (partial cover) -------------------------
+        // ~4 units wide × 2 units tall × 0.3 units thick
+        // Positioned in the open area, not connected to perimeter or building
+        Geometry freestandingWall = createObstacleBox(app, "FreestandingWall",
+                new Vector3f(2f, 1f, 0.15f),
+                new Vector3f(-5f, 1f, 5f),
+                OBSTACLE_WALL_COLOR);
+        obstaclesNode.attachChild(freestandingWall);
+        addStaticPhysics(freestandingWall, bulletAppState);
+
+        // -- Small crate (1×1×1) ---------------------------------------
+        // Near the building for tactical cover
+        Geometry crateSmall = createObstacleBox(app, "CrateSmall",
+                new Vector3f(0.5f, 0.5f, 0.5f),
+                new Vector3f(10f, 0.5f, -5f),
+                CRATE_COLOR);
+        obstaclesNode.attachChild(crateSmall);
+        addStaticPhysics(crateSmall, bulletAppState);
+
+        // -- Large crate (1.5×1.5×1.5) ---------------------------------
+        // Near the freestanding wall for combined cover
+        Geometry crateLarge = createObstacleBox(app, "CrateLarge",
+                new Vector3f(0.75f, 0.75f, 0.75f),
+                new Vector3f(-8f, 0.75f, 8f),
+                CRATE_COLOR);
+        obstaclesNode.attachChild(crateLarge);
+        addStaticPhysics(crateLarge, bulletAppState);
+
+        // -- Ramp (inclined surface for elevation change) ---------------
+        // A box rotated around X axis to create an inclined plane.
+        // Angle of ~30° — well under the 45° limit for BetterCharacterControl.
+        // The ramp is 4 units long, 2 units wide, 0.2 units thick.
+        Geometry ramp = createRamp(app);
+        obstaclesNode.attachChild(ramp);
+        addStaticPhysics(ramp, bulletAppState);
+
+        LOG.info("Obstacles created — 1 freestanding wall, 2 crates, 1 ramp");
+        return obstaclesNode;
+    }
+
+    /**
+     * Creates a box geometry for an obstacle with the given name, dimensions,
+     * position, and color. Follows the same pattern as
+     * {@link #createBuildingBox(Application, String, Vector3f, Vector3f, ColorRGBA)}.
+     *
+     * @param app        the application (for asset manager access)
+     * @param name       the name for the geometry
+     * @param halfExtents half-extents of the box (x, y, z)
+     * @param position   the world position of the box center
+     * @param color      the material color
+     * @return the configured obstacle Geometry
+     */
+    private Geometry createObstacleBox(Application app, String name,
+                                       Vector3f halfExtents, Vector3f position,
+                                       ColorRGBA color) {
+        Box box = new Box(halfExtents.x, halfExtents.y, halfExtents.z);
+        Geometry geom = new Geometry(name, box);
+
+        Material mat = new Material(app.getAssetManager(),
+                "Common/MatDefs/Misc/Unshaded.j3md");
+        mat.setColor("Color", color);
+
+        geom.setMaterial(mat);
+        geom.setLocalTranslation(position);
+        return geom;
+    }
+
+    /**
+     * Creates a ramp geometry — an inclined box that the player can walk up
+     * to reach a higher elevation. The ramp is rotated ~30° around the X axis,
+     * which is within the 45° limit for {@code BetterCharacterControl} slope
+     * walking compatibility.
+     *
+     * <p>The ramp is 4 units long, 2 units wide, and 0.2 units thick. It is
+     * positioned in the open area of the map at (5, 0, 10).
+     *
+     * @param app the application (for asset manager access)
+     * @return the configured ramp Geometry
+     */
+    private Geometry createRamp(Application app) {
+        // Ramp dimensions: 2 units half-length, 1 unit half-width, 0.1 unit half-thickness
+        Box rampBox = new Box(1f, 0.1f, 2f);
+        Geometry ramp = new Geometry("Ramp", rampBox);
+
+        Material mat = new Material(app.getAssetManager(),
+                "Common/MatDefs/Misc/Unshaded.j3md");
+        mat.setColor("Color", RAMP_COLOR);
+        ramp.setMaterial(mat);
+
+        // Rotate ~30° around the X axis to create the incline
+        // sin(30°) = 0.5, so a 4-unit-long ramp rises ~2 units at the high end
+        float angleRad = (float) Math.toRadians(30);
+        Quaternion rotation = new Quaternion();
+        rotation.fromAngleAxis(angleRad, Vector3f.UNIT_X);
+        ramp.setLocalRotation(rotation);
+
+        // Position the ramp so the low end rests on the ground.
+        // With 30° rotation and 2-unit half-length along Z:
+        //   vertical offset of center = sin(30°) * 2 = 1.0
+        //   horizontal offset of center along Z = cos(30°) * 2 ≈ 1.73
+        // Place center so that the low end touches the ground plane (Y=0).
+        float rampHalfLength = 2f;
+        float centerY = (float) (Math.sin(Math.toRadians(30)) * rampHalfLength);
+        ramp.setLocalTranslation(5f, centerY, 10f);
+
+        return ramp;
     }
 
     // ------------------------------------------------------------------ //
