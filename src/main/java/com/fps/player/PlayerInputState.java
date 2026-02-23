@@ -63,6 +63,12 @@ public class PlayerInputState extends BaseAppState {
     /** Mapping name for jump (spacebar). */
     public static final String MAPPING_JUMP = "Jump";
 
+    /** Mapping name for sprint (L-Shift). */
+    public static final String MAPPING_SPRINT = "Sprint";
+
+    /** Mapping name for sneak (L-Ctrl). */
+    public static final String MAPPING_SNEAK = "Sneak";
+
     // ------------------------------------------------------------------ //
     //  Tuning constants
     // ------------------------------------------------------------------ //
@@ -80,7 +86,9 @@ public class PlayerInputState extends BaseAppState {
             MAPPING_LOOK_RIGHT,
             MAPPING_LOOK_UP,
             MAPPING_LOOK_DOWN,
-            MAPPING_JUMP
+            MAPPING_JUMP,
+            MAPPING_SPRINT,
+            MAPPING_SNEAK
     };
 
     // ------------------------------------------------------------------ //
@@ -101,6 +109,12 @@ public class PlayerInputState extends BaseAppState {
 
         // -- Jump key (Spacebar) ----------------------------------------
         inputManager.addMapping(MAPPING_JUMP, new KeyTrigger(KeyInput.KEY_SPACE));
+
+        // -- Sprint key (Left Shift) ------------------------------------
+        inputManager.addMapping(MAPPING_SPRINT, new KeyTrigger(KeyInput.KEY_LSHIFT));
+
+        // -- Sneak key (Left Control) -----------------------------------
+        inputManager.addMapping(MAPPING_SNEAK, new KeyTrigger(KeyInput.KEY_LCONTROL));
 
         // -- Mouse look axes -------------------------------------------
         // MouseAxisTrigger(axis, negative): negative=true means movement

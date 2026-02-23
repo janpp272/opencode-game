@@ -76,8 +76,14 @@ public class PlayerControlState extends BaseAppState
      */
     public static final float EYE_HEIGHT = 1.6f;
 
-    /** Movement speed in world units per second. */
-    public static final float MOVE_SPEED = 60f;
+    /** Movement speed in world units per second (base walk speed). */
+    public static final float MOVE_SPEED = 2.0f;
+
+    /** Sprint speed multiplier (applied on top of MOVE_SPEED). */
+    public static final float SPRINT_MULTIPLIER = 1.3f;
+
+    /** Sneak speed multiplier (applied on top of MOVE_SPEED). */
+    public static final float SNEAK_MULTIPLIER = 0.5f;
 
     /** Initial spawn position for the player (read from MapState). */
     public static final Vector3f SPAWN_POINT = MapState.SPAWN_POINT;
@@ -105,6 +111,10 @@ public class PlayerControlState extends BaseAppState
     private boolean backward;
     private boolean left;
     private boolean right;
+
+    // -- Sprint/sneak key tracking -------------------------------------
+    private boolean sprint;
+    private boolean sneak;
 
     /** Cumulative pitch angle (radians). Positive = looking up. */
     private float pitchAngle;
@@ -221,13 +231,23 @@ public class PlayerControlState extends BaseAppState
             walkDirection.subtractLocal(camLeft);
         }
 
-        // Normalize to prevent faster diagonal movement, then scale by MOVE_SPEED.
-        // BetterCharacterControl.setWalkDirection() uses the vector's magnitude
-        // as the speed — no tpf scaling needed; the physics engine handles timing.
+        // Normalize to prevent faster diagonal movement, then scale by target speed.
+        // Sprint/sneak modify the target speed (ADR-007 Decision 4/5).
         if (walkDirection.lengthSquared() > 0f) {
             walkDirection.normalizeLocal();
         }
-        walkDirection.multLocal(MOVE_SPEED * tpf);
+
+        // Compute target speed: sprint priority over sneak (ADR-007 Decision 5)
+        float targetSpeed;
+        if (sprint) {
+            targetSpeed = MOVE_SPEED * SPRINT_MULTIPLIER;
+        } else if (sneak) {
+            targetSpeed = MOVE_SPEED * SNEAK_MULTIPLIER;
+        } else {
+            targetSpeed = MOVE_SPEED;
+        }
+
+        walkDirection.multLocal(targetSpeed * tpf);
 
         characterControl.setWalkDirection(walkDirection);
 
@@ -259,6 +279,12 @@ public class PlayerControlState extends BaseAppState
                 if (isPressed) {
                     characterControl.jump();
                 }
+                break;
+            case PlayerInputState.MAPPING_SPRINT:
+                sprint = isPressed;
+                break;
+            case PlayerInputState.MAPPING_SNEAK:
+                sneak = isPressed;
                 break;
             default:
                 // Ignore — analog-only mappings may fire here with no effect
