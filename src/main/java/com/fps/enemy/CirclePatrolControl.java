@@ -152,9 +152,15 @@ public class CirclePatrolControl extends AbstractControl {
         // Set the Spatial's position
         getSpatial().setLocalTranslation(x, y, z);
 
-        // Face the tangent direction (perpendicular to the radius vector).
-        // At angle theta, the tangent direction is theta + PI/2.
-        float facingAngle = angle + (float) Math.PI / 2f;
+        // Face the tangent direction (direction of travel).
+        // Position on the circle at angle theta: (cos(theta), 0, sin(theta)).
+        // The tangent (velocity) direction is (-sin(theta), 0, cos(theta)).
+        // jME's default "forward" for a model is +Z = (0, 0, 1).
+        // The tangent direction (-sin(theta), 0, cos(theta)) corresponds to
+        // a rotation of -theta around the Y axis from the default +Z forward,
+        // since rotating +Z by -theta around Y gives:
+        //   (sin(-theta), 0, cos(-theta)) = (-sin(theta), 0, cos(theta)).
+        float facingAngle = -angle;
         Quaternion rotation = new Quaternion().fromAngleAxis(facingAngle, Vector3f.UNIT_Y);
         getSpatial().setLocalRotation(rotation);
     }

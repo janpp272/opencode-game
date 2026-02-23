@@ -297,11 +297,14 @@ class CirclePatrolControlTest {
     // ================================================================== //
 
     @Test
-    void sourceUsesPiOver2ForTangentDirection() throws IOException {
+    void sourceUsesNegatedAngleForTangentDirection() throws IOException {
         String content = readSourceFile();
-        // The tangent direction at angle theta is theta + PI/2
-        assertTrue(content.contains("Math.PI") || content.contains("FastMath.HALF_PI"),
-                "CirclePatrolControl must use PI/2 offset for tangent direction");
+        // The tangent direction at angle theta is (-sin(theta), 0, cos(theta)).
+        // jME's default forward is +Z. Rotating +Z by -theta around Y gives
+        // (-sin(theta), 0, cos(theta)), which is exactly the tangent direction.
+        // So the facing angle is -angle (negation of the patrol angle).
+        assertTrue(content.contains("-angle"),
+                "CirclePatrolControl must use -angle for tangent direction facing");
     }
 
     // ================================================================== //
