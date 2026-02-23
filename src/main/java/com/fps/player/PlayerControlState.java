@@ -85,6 +85,20 @@ public class PlayerControlState extends BaseAppState
     /** Sneak speed multiplier (applied on top of MOVE_SPEED). */
     public static final float SNEAK_MULTIPLIER = 0.5f;
 
+    /**
+     * Acceleration rate in units per second squared.
+     * With base speed 2.0, this produces 0 → full speed in ~0.5s (2.0 / 0.5 = 4.0).
+     * Per ADR-007 Decision 2: linear interpolation with asymmetric rates.
+     */
+    public static final float ACCEL_RATE = 4.0f;
+
+    /**
+     * Deceleration rate in units per second squared.
+     * With base speed 2.0, this produces full speed → 0 in ~0.25s (2.0 / 0.25 = 8.0).
+     * Per ADR-007 Decision 2: deceleration faster than acceleration for snappy stops.
+     */
+    public static final float DECEL_RATE = 8.0f;
+
     /** Initial spawn position for the player (read from MapState). */
     public static final Vector3f SPAWN_POINT = MapState.SPAWN_POINT;
 
@@ -115,6 +129,13 @@ public class PlayerControlState extends BaseAppState
     // -- Sprint/sneak key tracking -------------------------------------
     private boolean sprint;
     private boolean sneak;
+
+    // -- Acceleration/deceleration (ADR-007 Decision 2) ----------------
+    /** Current scalar speed, ramped toward target via linear interpolation. */
+    private float currentSpeed = 0f;
+
+    /** Last non-zero normalized walk direction, used for deceleration slide. */
+    private Vector3f lastDirection = new Vector3f(0f, 0f, 0f);
 
     /** Cumulative pitch angle (radians). Positive = looking up. */
     private float pitchAngle;
@@ -231,10 +252,12 @@ public class PlayerControlState extends BaseAppState
             walkDirection.subtractLocal(camLeft);
         }
 
-        // Normalize to prevent faster diagonal movement, then scale by target speed.
+        // Normalize to prevent faster diagonal movement.
         // Sprint/sneak modify the target speed (ADR-007 Decision 4/5).
-        if (walkDirection.lengthSquared() > 0f) {
+        boolean isMoving = walkDirection.lengthSquared() > 0f;
+        if (isMoving) {
             walkDirection.normalizeLocal();
+            lastDirection.set(walkDirection);
         }
 
         // Compute target speed: sprint priority over sneak (ADR-007 Decision 5)
@@ -247,7 +270,19 @@ public class PlayerControlState extends BaseAppState
             targetSpeed = MOVE_SPEED;
         }
 
-        walkDirection.multLocal(targetSpeed * tpf);
+        // Accelerate/decelerate currentSpeed toward target (ADR-007 Decision 2).
+        // When moving: ramp toward targetSpeed at ACCEL_RATE.
+        // When not moving: ramp toward 0 at DECEL_RATE.
+        if (isMoving) {
+            currentSpeed = moveToward(currentSpeed, targetSpeed, ACCEL_RATE, tpf);
+        } else {
+            currentSpeed = moveToward(currentSpeed, 0f, DECEL_RATE, tpf);
+        }
+
+        // Use lastDirection for deceleration slide (player keeps sliding
+        // in the last movement direction while currentSpeed ramps to 0).
+        Vector3f effectiveDirection = isMoving ? walkDirection : lastDirection;
+        effectiveDirection.mult(currentSpeed * tpf, walkDirection);
 
         characterControl.setWalkDirection(walkDirection);
 
@@ -316,6 +351,26 @@ public class PlayerControlState extends BaseAppState
             default:
                 break;
         }
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Movement interpolation helper (ADR-007 Decision 2)
+    // ------------------------------------------------------------------ //
+
+    /**
+     * Moves {@code current} toward {@code target} at a constant {@code rate} per second,
+     * scaled by {@code tpf}. Clamps to avoid overshooting the target.
+     *
+     * @param current the current value
+     * @param target  the target value to move toward
+     * @param rate    the rate of change in units per second
+     * @param tpf     time per frame in seconds
+     * @return the new value after applying the rate for this frame
+     */
+    private float moveToward(float current, float target, float rate, float tpf) {
+        if (current < target) return Math.min(current + rate * tpf, target);
+        if (current > target) return Math.max(current - rate * tpf, target);
+        return current;
     }
 
     // ------------------------------------------------------------------ //
