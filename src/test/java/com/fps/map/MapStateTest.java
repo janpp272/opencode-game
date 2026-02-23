@@ -146,4 +146,147 @@ class MapStateTest {
         assertFalse(Files.exists(worldState),
                 "WorldState.java must be deleted — replaced by MapState");
     }
+
+    // ------------------------------------------------------------------ //
+    //  Building structure (TICKET-005-02, AC-01, AC-04, AC-07)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceContainsBuildingNode() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        assertTrue(Files.exists(source), "MapState.java source must exist");
+        String content = Files.readString(source);
+        assertTrue(content.contains("\"BuildingNode\""),
+                "MapState must create a BuildingNode for the building");
+    }
+
+    @Test
+    void sourceAttachesBuildingNodeToMapNode() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("mapNode.attachChild(buildingNode)"),
+                "BuildingNode must be attached as a child of MapNode");
+    }
+
+    @Test
+    void sourceContainsBuildingFloor() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("\"BuildingFloor\""),
+                "Building must have a floor geometry named BuildingFloor");
+    }
+
+    @Test
+    void sourceContainsBuildingRoof() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("\"BuildingRoof\""),
+                "Building must have a roof geometry named BuildingRoof");
+    }
+
+    @Test
+    void sourceContainsBuildingWalls() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        // At least 3 solid walls (south, east, west) plus doorway segments
+        assertTrue(content.contains("\"BuildingWallSouth\""),
+                "Building must have a south wall");
+        assertTrue(content.contains("\"BuildingWallEast\""),
+                "Building must have an east wall");
+        assertTrue(content.contains("\"BuildingWallWest\""),
+                "Building must have a west wall");
+    }
+
+    @Test
+    void sourceContainsDoorwaySegments() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("\"BuildingDoorwayLeft\""),
+                "Building must have a left doorway segment (gap in wall)");
+        assertTrue(content.contains("\"BuildingDoorwayRight\""),
+                "Building must have a right doorway segment (gap in wall)");
+    }
+
+    @Test
+    void sourceContainsDoorwayLintel() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("\"BuildingDoorwayLintel\""),
+                "Building must have a lintel above the doorway opening");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Building physics (TICKET-005-02, AC-03, AC-06)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceAddsBuildingPhysics() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        // All building surfaces call addStaticPhysics — verify the method
+        // is used for building geometries (floor, roof, walls, doorway)
+        // Count occurrences of addStaticPhysics to ensure building surfaces are covered
+        int count = 0;
+        int idx = 0;
+        while ((idx = content.indexOf("addStaticPhysics(", idx)) != -1) {
+            count++;
+            idx++;
+        }
+        // Original: ground(1) + 4 perimeter walls(4) = 5
+        // Building adds: floor(1) + roof(1) + 3 solid walls(3)
+        //   + 2 doorway segments(2) + lintel(1) = 8
+        // Total = 13
+        assertTrue(count >= 13,
+                "Expected at least 13 addStaticPhysics calls (5 existing + 8 building), found " + count);
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Building dimensions (TICKET-005-02, SA guidance)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceHasBuildingDimensions() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("BUILDING_WIDTH") && content.contains("10f"),
+                "Building width should be ~10 units per SA guidance");
+        assertTrue(content.contains("BUILDING_DEPTH") && content.contains("8f"),
+                "Building depth should be ~8 units per SA guidance");
+        assertTrue(content.contains("BUILDING_WALL_HEIGHT") && content.contains("3f"),
+                "Building wall height should be ~3 units per SA guidance");
+    }
+
+    @Test
+    void sourceHasDoorwayDimensions() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("DOORWAY_WIDTH") && content.contains("1.5f"),
+                "Doorway width must be >= 1.2 units (player capsule 0.8 wide)");
+        assertTrue(content.contains("DOORWAY_HEIGHT") && content.contains("2.5f"),
+                "Doorway height must be >= 2.2 units (player capsule 1.8 tall)");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Building materials — programmatic only (TICKET-005-02, AC-05)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceHasBuildingColors() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("BUILDING_WALL_COLOR"),
+                "Building must define a wall color constant");
+        assertTrue(content.contains("BUILDING_ROOF_COLOR"),
+                "Building must define a roof color constant");
+        assertTrue(content.contains("BUILDING_FLOOR_COLOR"),
+                "Building must define a floor color constant");
+    }
+
+    @Test
+    void sourceUsesCreateBuildingFactory() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("createBuilding("),
+                "Building should be created via a factory method for modularity");
+    }
 }
