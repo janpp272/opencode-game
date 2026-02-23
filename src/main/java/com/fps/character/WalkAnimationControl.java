@@ -5,6 +5,7 @@ import com.jme3.math.Vector3f;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
 import com.jme3.scene.control.AbstractControl;
 
 /**
@@ -88,7 +89,7 @@ public class WalkAnimationControl extends AbstractControl {
     private Node rightArmPivot;
     private Node leftLegPivot;
     private Node rightLegPivot;
-    private Node head;
+    private Spatial head;
 
     // ================================================================== //
     //  Public API
@@ -213,7 +214,7 @@ public class WalkAnimationControl extends AbstractControl {
                     BlockCharacterFactory.LEFT_LEG_PIVOT);
             rightLegPivot = (Node) characterNode.getChild(
                     BlockCharacterFactory.RIGHT_LEG_PIVOT);
-            head = (Node) characterNode.getChild(
+            head = characterNode.getChild(
                     BlockCharacterFactory.HEAD);
         }
     }
