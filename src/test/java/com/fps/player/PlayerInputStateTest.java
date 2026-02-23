@@ -147,10 +147,10 @@ class PlayerInputStateTest {
     // ------------------------------------------------------------------ //
 
     @Test
-    void allMappingsContainsAllNineMappings() {
+    void allMappingsContainsAllElevenMappings() {
         String[] all = PlayerInputState.ALL_MAPPINGS;
         assertNotNull(all, "ALL_MAPPINGS must not be null");
-        assertEquals(9, all.length, "ALL_MAPPINGS must contain exactly 9 entries");
+        assertEquals(11, all.length, "ALL_MAPPINGS must contain exactly 11 entries");
     }
 
     @Test
@@ -169,6 +169,8 @@ class PlayerInputStateTest {
         assertTrue(mappingSet.contains(PlayerInputState.MAPPING_LOOK_UP));
         assertTrue(mappingSet.contains(PlayerInputState.MAPPING_LOOK_DOWN));
         assertTrue(mappingSet.contains(PlayerInputState.MAPPING_JUMP));
+        assertTrue(mappingSet.contains(PlayerInputState.MAPPING_SPRINT));
+        assertTrue(mappingSet.contains(PlayerInputState.MAPPING_SNEAK));
     }
 
     @Test
