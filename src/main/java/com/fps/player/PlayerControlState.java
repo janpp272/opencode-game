@@ -1,7 +1,10 @@
 package com.fps.player;
 
 import com.jme3.app.Application;
+import com.jme3.app.SimpleApplication;
 import com.jme3.app.state.BaseAppState;
+import com.jme3.bullet.BulletAppState;
+import com.jme3.bullet.control.BetterCharacterControl;
 import com.jme3.input.InputManager;
 import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.AnalogListener;
@@ -9,38 +12,40 @@ import com.jme3.math.FastMath;
 import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
+import com.jme3.scene.Node;
 
 import java.util.logging.Logger;
 
 /**
- * First-person camera controller and movement processor.
+ * Physics-based first-person player controller using {@link BetterCharacterControl}.
  *
- * <p>This AppState implements the core FPS gameplay loop: it listens for the
- * input mappings declared by {@link PlayerInputState}, tracks which movement
- * keys are pressed, and on each frame update moves the camera accordingly.
- * Mouse input is processed via analog events for smooth yaw/pitch rotation.
+ * <p>This AppState creates a player {@link Node} with a {@link BetterCharacterControl}
+ * attached, providing capsule-based collision, gravity, and ground detection via
+ * the Bullet physics engine. WASD movement is computed relative to the camera's
+ * facing direction and applied via {@code setWalkDirection()}. The camera tracks
+ * the player node's position at eye height each frame.
  *
  * <p>Design decisions:
  * <ul>
- *   <li>Movement is frame-rate independent — all displacements are scaled by
- *       {@code tpf} (time per frame).</li>
- *   <li>Forward/backward direction is the camera's forward vector projected
- *       onto the XZ plane (Y zeroed, then normalized), so looking up or down
- *       does not change movement speed.</li>
- *   <li>Pitch is clamped to ~±89° to prevent the camera from flipping.</li>
+ *   <li>Movement direction is computed from the camera's forward/left vectors
+ *       projected onto the XZ plane, then scaled by {@link #MOVE_SPEED}.</li>
+ *   <li>The camera follows the player node: each frame,
+ *       {@code cam.setLocation(playerNode.getWorldTranslation() + eyeHeight)}.</li>
+ *   <li>Pitch is clamped to ~89 degrees to prevent the camera from flipping.</li>
  *   <li>The mouse cursor is captured (hidden and locked) during gameplay.</li>
- *   <li>FlyByCamera is NOT used — this is a fully custom camera controller.</li>
+ *   <li>All physics parameters are defined as named constants (ADR-004, REQ-004-10).</li>
+ *   <li>{@link #SPAWN_POINT} defines the initial player position (REQ-004-09).</li>
  * </ul>
  *
  * <p>Requirements addressed:
  * <ul>
- *   <li>REQ-002-05: First-person camera at eye height</li>
- *   <li>REQ-002-06: Mouse look (yaw + pitch)</li>
- *   <li>REQ-002-07: Pitch clamping</li>
- *   <li>REQ-002-08: Cursor captured</li>
- *   <li>REQ-002-09: WASD movement directions</li>
- *   <li>REQ-002-10: Constant, tpf-based speed</li>
- *   <li>REQ-002-12: Ground clamping</li>
+ *   <li>REQ-004-02: Player Node with BetterCharacterControl</li>
+ *   <li>REQ-004-03: Gravity</li>
+ *   <li>REQ-004-04: Ground collision</li>
+ *   <li>REQ-004-06: Camera follows player node at eye height</li>
+ *   <li>REQ-004-08: WASD movement relative to camera facing</li>
+ *   <li>REQ-004-09: Configurable spawn point</li>
+ *   <li>REQ-004-10: Named physics constants</li>
  * </ul>
  */
 public class PlayerControlState extends BaseAppState
@@ -48,12 +53,40 @@ public class PlayerControlState extends BaseAppState
 
     private static final Logger LOG = Logger.getLogger(PlayerControlState.class.getName());
 
-    /** Eye height above the ground plane (Y = 0). Approximately 1.7 meters. */
-    public static final float EYE_HEIGHT = 1.7f;
+    // ------------------------------------------------------------------ //
+    //  Physics constants (REQ-004-10)
+    // ------------------------------------------------------------------ //
+
+    /** Gravity strength applied to the player character (m/s^2). */
+    public static final float GRAVITY = 30f;
+
+    /** Capsule collision shape radius in world units (~0.4m half-width). */
+    public static final float CAPSULE_RADIUS = 0.4f;
+
+    /** Capsule collision shape height in world units (~1.8m tall). */
+    public static final float CAPSULE_HEIGHT = 1.8f;
+
+    /** Player character mass in physics units. */
+    public static final float MASS = 80f;
 
     /**
-     * Maximum absolute pitch angle in radians (~89°).
-     * Slightly less than 90° to prevent the camera direction from becoming
+     * Eye height offset above the player node's position.
+     * The camera is placed at playerNode.worldTranslation + (0, EYE_HEIGHT, 0).
+     */
+    public static final float EYE_HEIGHT = 1.6f;
+
+    /** Movement speed in world units per second. */
+    public static final float MOVE_SPEED = 10f;
+
+    /** Initial spawn position for the player. */
+    public static final Vector3f SPAWN_POINT = new Vector3f(0f, 5f, 0f);
+
+    /** Jump force applied when the player presses spacebar (REQ-004-05). */
+    public static final Vector3f JUMP_FORCE = new Vector3f(0f, 300f, 0f);
+
+    /**
+     * Maximum absolute pitch angle in radians (~89 degrees).
+     * Slightly less than 90 degrees to prevent the camera direction from becoming
      * parallel to the up vector, which would make the view matrix degenerate.
      */
     private static final float MAX_PITCH = FastMath.HALF_PI * 0.99f;
@@ -61,6 +94,10 @@ public class PlayerControlState extends BaseAppState
     // -- Runtime references (set during initialize) --------------------
     private InputManager inputManager;
     private Camera cam;
+
+    // -- Physics -------------------------------------------------------
+    private Node playerNode;
+    private BetterCharacterControl characterControl;
 
     // -- Movement key tracking -----------------------------------------
     private boolean forward;
@@ -85,8 +122,29 @@ public class PlayerControlState extends BaseAppState
         // Register as listener for all mappings declared by PlayerInputState
         inputManager.addListener(this, PlayerInputState.ALL_MAPPINGS);
 
-        // Position camera at eye height, facing along +Z initially
-        cam.setLocation(new Vector3f(0f, EYE_HEIGHT, 0f));
+        // -- Create player Node with BetterCharacterControl ---------------
+        playerNode = new Node("PlayerNode");
+        characterControl = new BetterCharacterControl(CAPSULE_RADIUS, CAPSULE_HEIGHT, MASS);
+        characterControl.setGravity(new Vector3f(0f, -GRAVITY, 0f));
+        characterControl.setJumpForce(JUMP_FORCE);
+        playerNode.addControl(characterControl);
+
+        // Position the player at the spawn point
+        playerNode.setLocalTranslation(SPAWN_POINT.clone());
+        // Also warp the character control to the spawn point so physics
+        // starts at the correct location
+        characterControl.warp(SPAWN_POINT.clone());
+
+        // Attach player node to the scene graph
+        Node rootNode = ((SimpleApplication) app).getRootNode();
+        rootNode.attachChild(playerNode);
+
+        // Add character control to the physics space
+        BulletAppState bulletAppState = getState(BulletAppState.class);
+        bulletAppState.getPhysicsSpace().add(characterControl);
+
+        // Position camera at spawn point + eye height, facing along +Z initially
+        cam.setLocation(SPAWN_POINT.add(0f, EYE_HEIGHT, 0f));
 
         // Capture the mouse cursor
         inputManager.setCursorVisible(false);
@@ -94,7 +152,8 @@ public class PlayerControlState extends BaseAppState
         // Initialize pitch to 0 (looking straight ahead)
         pitchAngle = 0f;
 
-        LOG.info("PlayerControlState initialization complete — camera at eye height, cursor captured");
+        LOG.info("PlayerControlState initialization complete — player node created with "
+                + "BetterCharacterControl, camera at eye height, cursor captured");
     }
 
     @Override
@@ -103,6 +162,15 @@ public class PlayerControlState extends BaseAppState
 
         // Remove listeners
         inputManager.removeListener(this);
+
+        // Remove character control from physics space
+        BulletAppState bulletAppState = getState(BulletAppState.class);
+        if (bulletAppState != null) {
+            bulletAppState.getPhysicsSpace().remove(characterControl);
+        }
+
+        // Detach player node from scene graph
+        playerNode.removeFromParent();
 
         // Restore cursor visibility
         inputManager.setCursorVisible(true);
@@ -132,40 +200,39 @@ public class PlayerControlState extends BaseAppState
         camDir.setY(0f);
         camDir.normalizeLocal();
 
-        // Camera left vector for strafing (already in XZ plane after
-        // zeroing Y and normalizing, but let's be explicit)
+        // Camera left vector for strafing
         Vector3f camLeft = cam.getLeft().clone();
         camLeft.setY(0f);
         camLeft.normalizeLocal();
 
-        Vector3f moveDirection = new Vector3f(0f, 0f, 0f);
+        Vector3f walkDirection = new Vector3f(0f, 0f, 0f);
 
         if (forward) {
-            moveDirection.addLocal(camDir);
+            walkDirection.addLocal(camDir);
         }
         if (backward) {
-            moveDirection.subtractLocal(camDir);
+            walkDirection.subtractLocal(camDir);
         }
         if (left) {
-            moveDirection.addLocal(camLeft);
+            walkDirection.addLocal(camLeft);
         }
         if (right) {
-            moveDirection.subtractLocal(camLeft);
+            walkDirection.subtractLocal(camLeft);
         }
 
-        // Normalize to prevent faster diagonal movement, but only if
-        // there is actual movement to avoid dividing by zero.
-        if (moveDirection.lengthSquared() > 0f) {
-            moveDirection.normalizeLocal();
-
-            Vector3f newLocation = cam.getLocation().add(
-                    moveDirection.mult(PlayerInputState.MOVE_SPEED * tpf));
-
-            // Ground clamping — keep Y at eye height
-            newLocation.setY(EYE_HEIGHT);
-
-            cam.setLocation(newLocation);
+        // Normalize to prevent faster diagonal movement, then scale by MOVE_SPEED.
+        // BetterCharacterControl.setWalkDirection() uses the vector's magnitude
+        // as the speed — no tpf scaling needed; the physics engine handles timing.
+        if (walkDirection.lengthSquared() > 0f) {
+            walkDirection.normalizeLocal();
         }
+        walkDirection.multLocal(MOVE_SPEED * tpf);
+
+        characterControl.setWalkDirection(walkDirection);
+
+        // -- Camera follows player node at eye height ---------------------
+        Vector3f playerPos = playerNode.getWorldTranslation();
+        cam.setLocation(new Vector3f(playerPos.x, playerPos.y + EYE_HEIGHT, playerPos.z));
     }
 
     // ------------------------------------------------------------------ //
@@ -186,6 +253,11 @@ public class PlayerControlState extends BaseAppState
                 break;
             case PlayerInputState.MAPPING_MOVE_RIGHT:
                 right = isPressed;
+                break;
+            case PlayerInputState.MAPPING_JUMP:
+                if (isPressed) {
+                    characterControl.jump();
+                }
                 break;
             default:
                 // Ignore — analog-only mappings may fire here with no effect
@@ -240,7 +312,7 @@ public class PlayerControlState extends BaseAppState
 
     /**
      * Tilts the camera vertically (pitch) around its local left axis.
-     * The cumulative pitch is clamped to ±{@link #MAX_PITCH} to prevent
+     * The cumulative pitch is clamped to +/-{@link #MAX_PITCH} to prevent
      * the camera from flipping upside down.
      *
      * @param angle rotation in radians (positive = look up)

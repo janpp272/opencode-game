@@ -5,9 +5,12 @@ import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.AnalogListener;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -106,19 +109,26 @@ class PlayerInputStateTest {
         assertMappingConstant("MAPPING_LOOK_DOWN", "LookDown");
     }
 
+    @Test
+    void hasJumpConstant() throws NoSuchFieldException {
+        assertMappingConstant("MAPPING_JUMP", "Jump");
+    }
+
     // ------------------------------------------------------------------ //
     //  Tuning constants
     // ------------------------------------------------------------------ //
 
     @Test
-    void hasMoveSpeedConstant() throws NoSuchFieldException, IllegalAccessException {
-        Field field = PlayerInputState.class.getField("MOVE_SPEED");
-        assertTrue(Modifier.isPublic(field.getModifiers()), "MOVE_SPEED must be public");
-        assertTrue(Modifier.isStatic(field.getModifiers()), "MOVE_SPEED must be static");
-        assertTrue(Modifier.isFinal(field.getModifiers()), "MOVE_SPEED must be final");
-        assertEquals(float.class, field.getType(), "MOVE_SPEED must be of type float");
-        float value = (float) field.get(null);
-        assertTrue(value > 0f, "MOVE_SPEED must be positive");
+    void moveSpeedMigratedToPlayerControlState() {
+        // MOVE_SPEED was migrated from PlayerInputState to PlayerControlState
+        // per SA guidance (TICKET-004-02). Verify it no longer exists here.
+        assertThrows(NoSuchFieldException.class,
+                () -> PlayerInputState.class.getField("MOVE_SPEED"),
+                "MOVE_SPEED should have been migrated to PlayerControlState");
+        // Verify it exists in PlayerControlState instead
+        assertDoesNotThrow(
+                () -> PlayerControlState.class.getField("MOVE_SPEED"),
+                "MOVE_SPEED must exist in PlayerControlState after migration");
     }
 
     @Test
@@ -137,10 +147,10 @@ class PlayerInputStateTest {
     // ------------------------------------------------------------------ //
 
     @Test
-    void allMappingsContainsAllEightMappings() {
+    void allMappingsContainsAllNineMappings() {
         String[] all = PlayerInputState.ALL_MAPPINGS;
         assertNotNull(all, "ALL_MAPPINGS must not be null");
-        assertEquals(8, all.length, "ALL_MAPPINGS must contain exactly 8 entries");
+        assertEquals(9, all.length, "ALL_MAPPINGS must contain exactly 9 entries");
     }
 
     @Test
@@ -158,6 +168,34 @@ class PlayerInputStateTest {
         assertTrue(mappingSet.contains(PlayerInputState.MAPPING_LOOK_RIGHT));
         assertTrue(mappingSet.contains(PlayerInputState.MAPPING_LOOK_UP));
         assertTrue(mappingSet.contains(PlayerInputState.MAPPING_LOOK_DOWN));
+        assertTrue(mappingSet.contains(PlayerInputState.MAPPING_JUMP));
+    }
+
+    @Test
+    void allMappingsContainsJump() {
+        String[] all = PlayerInputState.ALL_MAPPINGS;
+        assertNotNull(all);
+        boolean found = false;
+        for (String mapping : all) {
+            if (PlayerInputState.MAPPING_JUMP.equals(mapping)) {
+                found = true;
+                break;
+            }
+        }
+        assertTrue(found, "ALL_MAPPINGS must contain MAPPING_JUMP");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Source-level checks
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceBindsSpaceToJump() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/player/PlayerInputState.java");
+        assertTrue(Files.exists(source), "PlayerInputState.java source must exist");
+        String content = Files.readString(source);
+        assertTrue(content.contains("KEY_SPACE"),
+                "PlayerInputState must bind spacebar (KEY_SPACE) for the jump mapping");
     }
 
     // ------------------------------------------------------------------ //

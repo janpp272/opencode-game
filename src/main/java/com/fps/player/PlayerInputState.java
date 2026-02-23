@@ -60,12 +60,12 @@ public class PlayerInputState extends BaseAppState {
     /** Mapping name for looking down (mouse Y axis, negative). */
     public static final String MAPPING_LOOK_DOWN = "LookDown";
 
+    /** Mapping name for jump (spacebar). */
+    public static final String MAPPING_JUMP = "Jump";
+
     // ------------------------------------------------------------------ //
     //  Tuning constants
     // ------------------------------------------------------------------ //
-
-    /** Movement speed in world units per second. */
-    public static final float MOVE_SPEED = 10f;
 
     /** Mouse sensitivity multiplier for camera rotation. */
     public static final float MOUSE_SENSITIVITY = 1.0f;
@@ -79,7 +79,8 @@ public class PlayerInputState extends BaseAppState {
             MAPPING_LOOK_LEFT,
             MAPPING_LOOK_RIGHT,
             MAPPING_LOOK_UP,
-            MAPPING_LOOK_DOWN
+            MAPPING_LOOK_DOWN,
+            MAPPING_JUMP
     };
 
     // ------------------------------------------------------------------ //
@@ -97,6 +98,9 @@ public class PlayerInputState extends BaseAppState {
         inputManager.addMapping(MAPPING_MOVE_BACKWARD, new KeyTrigger(KeyInput.KEY_S));
         inputManager.addMapping(MAPPING_MOVE_LEFT,     new KeyTrigger(KeyInput.KEY_A));
         inputManager.addMapping(MAPPING_MOVE_RIGHT,    new KeyTrigger(KeyInput.KEY_D));
+
+        // -- Jump key (Spacebar) ----------------------------------------
+        inputManager.addMapping(MAPPING_JUMP, new KeyTrigger(KeyInput.KEY_SPACE));
 
         // -- Mouse look axes -------------------------------------------
         // MouseAxisTrigger(axis, negative): negative=true means movement
