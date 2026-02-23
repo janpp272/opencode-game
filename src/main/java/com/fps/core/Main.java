@@ -33,7 +33,7 @@ public class Main extends SimpleApplication {
      * When {@code true}, collision shape wireframes are rendered.
      * Set to {@code false} for release builds.
      */
-    public static final boolean PHYSICS_DEBUG = true;
+    public static final boolean PHYSICS_DEBUG = false;
 
     @Override
     public void simpleInitApp() {
@@ -42,6 +42,10 @@ public class Main extends SimpleApplication {
         // Disable FlyByCamera — it's a debug camera that will conflict
         // with the custom FPS camera controller added in EPIC-002.
         flyCam.setEnabled(false);
+
+        // Hide debug displays by default — DebugState toggles them via F5.
+        setDisplayStatView(false);
+        setDisplayFps(false);
 
         // Register AppStates in dependency order (ADR-004):
         // 1. BulletAppState — creates and manages the PhysicsSpace.
@@ -54,6 +58,7 @@ public class Main extends SimpleApplication {
         // 5. InventoryState — manages hotbar inventory and slot-switching input.
         // 6. WeaponState — manages active weapon lifecycle, firing, and reload.
         // 7. HudState — displays crosshair, ammo counter, hotbar, reload indicator.
+        // 8. DebugState — F5 toggle for debug visualizations (stats, FPS, physics wireframes).
         BulletAppState bulletAppState = new BulletAppState();
         bulletAppState.setDebugEnabled(PHYSICS_DEBUG);
         stateManager.attach(bulletAppState);
@@ -63,6 +68,7 @@ public class Main extends SimpleApplication {
         stateManager.attach(new InventoryState());
         stateManager.attach(new WeaponState());
         stateManager.attach(new HudState());
+        stateManager.attach(new DebugState());
 
         LOG.info("FPS game initialization complete");
     }
