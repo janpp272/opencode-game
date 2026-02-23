@@ -30,20 +30,30 @@ import java.util.logging.Logger;
  *   MapNode (root)
  *   ├── GroundNode
  *   │   └── Ground (Geometry)
- *   └── WallsNode
- *       ├── NorthWall (Geometry)
- *       ├── SouthWall (Geometry)
- *       ├── EastWall (Geometry)
- *       └── WestWall (Geometry)
+ *   ├── WallsNode
+ *   │   ├── NorthWall (Geometry)
+ *   │   ├── SouthWall (Geometry)
+ *   │   ├── EastWall (Geometry)
+ *   │   └── WestWall (Geometry)
+ *   └── BuildingNode
+ *       ├── BuildingFloor (Geometry)
+ *       ├── BuildingRoof (Geometry)
+ *       ├── BuildingWallSouth (Geometry)
+ *       ├── BuildingWallEast (Geometry)
+ *       ├── BuildingWallWest (Geometry)
+ *       ├── BuildingDoorwayLeft (Geometry)
+ *       ├── BuildingDoorwayRight (Geometry)
+ *       └── BuildingDoorwayLintel (Geometry)
  * </pre>
  *
  * <p>Requirements addressed:
  * <ul>
  *   <li>REQ-005-01: Outdoor map with ground plane</li>
  *   <li>REQ-005-02: Perimeter walls enclosing ~60×60 unit area</li>
+ *   <li>REQ-005-03: Building with enterable doorway</li>
  *   <li>REQ-005-05: RigidBodyControl for static geometry collision</li>
  *   <li>REQ-005-06: Programmatic materials only (no external file loading)</li>
- *   <li>REQ-005-07: Modular Node hierarchy (MapNode → GroundNode, WallsNode)</li>
+ *   <li>REQ-005-07: Modular Node hierarchy (MapNode → GroundNode, WallsNode, BuildingNode)</li>
  *   <li>REQ-005-08: SPAWN_POINT constant for player positioning</li>
  * </ul>
  */
@@ -79,6 +89,15 @@ public class MapState extends BaseAppState {
 
     /** Dark gray color for the perimeter walls. */
     private static final ColorRGBA WALL_COLOR = new ColorRGBA(0.4f, 0.4f, 0.4f, 1.0f);
+
+    /** Warm beige/tan color for building walls. */
+    private static final ColorRGBA BUILDING_WALL_COLOR = new ColorRGBA(0.76f, 0.70f, 0.58f, 1.0f);
+
+    /** Darker brown color for the building roof. */
+    private static final ColorRGBA BUILDING_ROOF_COLOR = new ColorRGBA(0.45f, 0.32f, 0.22f, 1.0f);
+
+    /** Lighter gray for the building floor. */
+    private static final ColorRGBA BUILDING_FLOOR_COLOR = new ColorRGBA(0.6f, 0.6f, 0.55f, 1.0f);
 
     // ------------------------------------------------------------------ //
     //  Spawn point
@@ -145,6 +164,10 @@ public class MapState extends BaseAppState {
         addStaticPhysics(westWall, bulletAppState);
 
         mapNode.attachChild(wallsNode);
+
+        // -- Building with enterable doorway ---------------------------
+        Node buildingNode = createBuilding(app, bulletAppState);
+        mapNode.attachChild(buildingNode);
 
         // -- Lighting --------------------------------------------------
         ambientLight = new AmbientLight();
@@ -236,6 +259,169 @@ public class MapState extends BaseAppState {
         wall.setMaterial(mat);
         wall.setLocalTranslation(position);
         return wall;
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Building factory
+    // ------------------------------------------------------------------ //
+
+    /**
+     * Building dimensions — ~10×8 unit footprint, walls ~3 units tall.
+     * The building is positioned offset from center to avoid the spawn point.
+     */
+    private static final float BUILDING_WIDTH = 10f;   // X extent
+    private static final float BUILDING_DEPTH = 8f;    // Z extent
+    private static final float BUILDING_WALL_HEIGHT = 3f;
+    private static final float BUILDING_WALL_THICKNESS = 0.3f;
+    private static final float BUILDING_FLOOR_THICKNESS = 0.1f;
+
+    /** Doorway dimensions — must exceed player capsule (0.8 wide × 1.8 tall). */
+    private static final float DOORWAY_WIDTH = 1.5f;
+    private static final float DOORWAY_HEIGHT = 2.5f;
+
+    /** Building center position — offset from map center to avoid spawn point. */
+    private static final Vector3f BUILDING_POSITION = new Vector3f(15f, 0f, -10f);
+
+    /**
+     * Creates a building Node with walls, a floor, a roof, and a doorway
+     * opening on the front (north-facing, -Z) wall. The doorway is formed by
+     * splitting the front wall into two side segments and a lintel above the
+     * opening — the gap between them is the enterable doorway.
+     *
+     * <p>Scene graph structure:
+     * <pre>
+     *   BuildingNode
+     *   ├── BuildingFloor (Geometry)
+     *   ├── BuildingRoof (Geometry)
+     *   ├── BuildingWallSouth (Geometry)
+     *   ├── BuildingWallEast (Geometry)
+     *   ├── BuildingWallWest (Geometry)
+     *   ├── BuildingDoorwayLeft (Geometry)
+     *   ├── BuildingDoorwayRight (Geometry)
+     *   └── BuildingDoorwayLintel (Geometry)
+     * </pre>
+     *
+     * @param app            the application (for asset manager access)
+     * @param bulletAppState the physics state for registering collision bodies
+     * @return the configured BuildingNode
+     */
+    private Node createBuilding(Application app, BulletAppState bulletAppState) {
+        Node buildingNode = new Node("BuildingNode");
+
+        float halfWidth = BUILDING_WIDTH / 2f;
+        float halfDepth = BUILDING_DEPTH / 2f;
+        float halfWallHeight = BUILDING_WALL_HEIGHT / 2f;
+        float halfThick = BUILDING_WALL_THICKNESS / 2f;
+        float halfFloorThick = BUILDING_FLOOR_THICKNESS / 2f;
+
+        // -- Floor (sits on the ground plane at Y=0) -------------------
+        Geometry floor = createBuildingBox(app, "BuildingFloor",
+                new Vector3f(halfWidth, halfFloorThick, halfDepth),
+                new Vector3f(0f, halfFloorThick, 0f),
+                BUILDING_FLOOR_COLOR);
+        buildingNode.attachChild(floor);
+        addStaticPhysics(floor, bulletAppState);
+
+        // -- Roof (sits on top of walls) -------------------------------
+        Geometry roof = createBuildingBox(app, "BuildingRoof",
+                new Vector3f(halfWidth, halfFloorThick, halfDepth),
+                new Vector3f(0f, BUILDING_WALL_HEIGHT + halfFloorThick, 0f),
+                BUILDING_ROOF_COLOR);
+        buildingNode.attachChild(roof);
+        addStaticPhysics(roof, bulletAppState);
+
+        // -- Back wall (south side, +Z) — solid, no doorway ------------
+        Geometry wallSouth = createBuildingBox(app, "BuildingWallSouth",
+                new Vector3f(halfWidth, halfWallHeight, halfThick),
+                new Vector3f(0f, halfWallHeight, halfDepth - halfThick),
+                BUILDING_WALL_COLOR);
+        buildingNode.attachChild(wallSouth);
+        addStaticPhysics(wallSouth, bulletAppState);
+
+        // -- East wall (+X side) — solid --------------------------------
+        Geometry wallEast = createBuildingBox(app, "BuildingWallEast",
+                new Vector3f(halfThick, halfWallHeight, halfDepth),
+                new Vector3f(halfWidth - halfThick, halfWallHeight, 0f),
+                BUILDING_WALL_COLOR);
+        buildingNode.attachChild(wallEast);
+        addStaticPhysics(wallEast, bulletAppState);
+
+        // -- West wall (-X side) — solid --------------------------------
+        Geometry wallWest = createBuildingBox(app, "BuildingWallWest",
+                new Vector3f(halfThick, halfWallHeight, halfDepth),
+                new Vector3f(-halfWidth + halfThick, halfWallHeight, 0f),
+                BUILDING_WALL_COLOR);
+        buildingNode.attachChild(wallWest);
+        addStaticPhysics(wallWest, bulletAppState);
+
+        // -- Front wall (north side, -Z) with doorway ------------------
+        // The doorway is centered in the front wall. The wall is split
+        // into a left segment, a right segment, and a lintel above the
+        // doorway opening. The gap between left and right segments at
+        // ground level IS the doorway.
+        //
+        // Front wall spans X from -halfWidth to +halfWidth at Z = -halfDepth.
+        // Doorway gap: from -DOORWAY_WIDTH/2 to +DOORWAY_WIDTH/2 in X,
+        //              from Y=0 to Y=DOORWAY_HEIGHT.
+        float halfDoorway = DOORWAY_WIDTH / 2f;
+        float sideSegWidth = halfWidth - halfDoorway;
+        float sideSegHalfWidth = sideSegWidth / 2f;
+
+        // Left segment of doorway wall (negative X side)
+        Geometry doorLeft = createBuildingBox(app, "BuildingDoorwayLeft",
+                new Vector3f(sideSegHalfWidth, halfWallHeight, halfThick),
+                new Vector3f(-halfWidth + sideSegHalfWidth, halfWallHeight,
+                        -halfDepth + halfThick),
+                BUILDING_WALL_COLOR);
+        buildingNode.attachChild(doorLeft);
+        addStaticPhysics(doorLeft, bulletAppState);
+
+        // Right segment of doorway wall (positive X side)
+        Geometry doorRight = createBuildingBox(app, "BuildingDoorwayRight",
+                new Vector3f(sideSegHalfWidth, halfWallHeight, halfThick),
+                new Vector3f(halfWidth - sideSegHalfWidth, halfWallHeight,
+                        -halfDepth + halfThick),
+                BUILDING_WALL_COLOR);
+        buildingNode.attachChild(doorRight);
+        addStaticPhysics(doorRight, bulletAppState);
+
+        // Lintel above the doorway (fills the gap above the opening)
+        float lintelHeight = BUILDING_WALL_HEIGHT - DOORWAY_HEIGHT;
+        float lintelHalfHeight = lintelHeight / 2f;
+        Geometry lintel = createBuildingBox(app, "BuildingDoorwayLintel",
+                new Vector3f(halfDoorway, lintelHalfHeight, halfThick),
+                new Vector3f(0f, DOORWAY_HEIGHT + lintelHalfHeight,
+                        -halfDepth + halfThick),
+                BUILDING_WALL_COLOR);
+        buildingNode.attachChild(lintel);
+        addStaticPhysics(lintel, bulletAppState);
+
+        // Position the entire building at the desired location
+        buildingNode.setLocalTranslation(BUILDING_POSITION);
+
+        LOG.info("Building created at " + BUILDING_POSITION
+                + " — " + BUILDING_WIDTH + "x" + BUILDING_DEPTH
+                + " footprint, doorway " + DOORWAY_WIDTH + "x" + DOORWAY_HEIGHT);
+        return buildingNode;
+    }
+
+    /**
+     * Creates a box geometry for the building with the given name, dimensions,
+     * position (local to building node), and color.
+     */
+    private Geometry createBuildingBox(Application app, String name,
+                                       Vector3f halfExtents, Vector3f position,
+                                       ColorRGBA color) {
+        Box box = new Box(halfExtents.x, halfExtents.y, halfExtents.z);
+        Geometry geom = new Geometry(name, box);
+
+        Material mat = new Material(app.getAssetManager(),
+                "Common/MatDefs/Misc/Unshaded.j3md");
+        mat.setColor("Color", color);
+
+        geom.setMaterial(mat);
+        geom.setLocalTranslation(position);
+        return geom;
     }
 
     // ------------------------------------------------------------------ //
