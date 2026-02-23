@@ -1,5 +1,6 @@
 package com.fps.player;
 
+import com.fps.map.MapState;
 import com.jme3.app.Application;
 import com.jme3.app.SimpleApplication;
 import com.jme3.app.state.BaseAppState;
@@ -78,8 +79,8 @@ public class PlayerControlState extends BaseAppState
     /** Movement speed in world units per second. */
     public static final float MOVE_SPEED = 10f;
 
-    /** Initial spawn position for the player. */
-    public static final Vector3f SPAWN_POINT = new Vector3f(0f, 5f, 0f);
+    /** Initial spawn position for the player (read from MapState). */
+    public static final Vector3f SPAWN_POINT = MapState.SPAWN_POINT;
 
     /** Jump force applied when the player presses spacebar (REQ-004-05). */
     public static final Vector3f JUMP_FORCE = new Vector3f(0f, 300f, 0f);
