@@ -81,6 +81,9 @@ public class PlayerControlState extends BaseAppState
     /** Initial spawn position for the player. */
     public static final Vector3f SPAWN_POINT = new Vector3f(0f, 5f, 0f);
 
+    /** Jump force applied when the player presses spacebar (REQ-004-05). */
+    public static final Vector3f JUMP_FORCE = new Vector3f(0f, 300f, 0f);
+
     /**
      * Maximum absolute pitch angle in radians (~89 degrees).
      * Slightly less than 90 degrees to prevent the camera direction from becoming
@@ -123,6 +126,7 @@ public class PlayerControlState extends BaseAppState
         playerNode = new Node("PlayerNode");
         characterControl = new BetterCharacterControl(CAPSULE_RADIUS, CAPSULE_HEIGHT, MASS);
         characterControl.setGravity(new Vector3f(0f, -GRAVITY, 0f));
+        characterControl.setJumpForce(JUMP_FORCE);
         playerNode.addControl(characterControl);
 
         // Position the player at the spawn point
@@ -249,6 +253,11 @@ public class PlayerControlState extends BaseAppState
                 break;
             case PlayerInputState.MAPPING_MOVE_RIGHT:
                 right = isPressed;
+                break;
+            case PlayerInputState.MAPPING_JUMP:
+                if (isPressed) {
+                    characterControl.jump();
+                }
                 break;
             default:
                 // Ignore — analog-only mappings may fire here with no effect

@@ -180,6 +180,22 @@ class PlayerControlStateTest {
     }
 
     // ------------------------------------------------------------------ //
+    //  Jump mechanic constants (TICKET-004-03)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void hasJumpForceConstant() throws NoSuchFieldException, IllegalAccessException {
+        Field field = PlayerControlState.class.getField("JUMP_FORCE");
+        assertTrue(Modifier.isPublic(field.getModifiers()), "JUMP_FORCE must be public");
+        assertTrue(Modifier.isStatic(field.getModifiers()), "JUMP_FORCE must be static");
+        assertTrue(Modifier.isFinal(field.getModifiers()), "JUMP_FORCE must be final");
+        assertEquals(Vector3f.class, field.getType(), "JUMP_FORCE must be of type Vector3f");
+        Vector3f value = (Vector3f) field.get(null);
+        assertNotNull(value, "JUMP_FORCE must not be null");
+        assertTrue(value.y > 0f, "JUMP_FORCE must have a positive Y component");
+    }
+
+    // ------------------------------------------------------------------ //
     //  AC-01: Player Node and BetterCharacterControl — source-level checks
     // ------------------------------------------------------------------ //
 
@@ -264,6 +280,30 @@ class PlayerControlStateTest {
         String content = Files.readString(source);
         assertTrue(content.contains("SPAWN_POINT"),
                 "PlayerControlState must use SPAWN_POINT for initial player position");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  TICKET-004-03: Jump mechanic — source-level checks
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceHandlesJumpAction() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/player/PlayerControlState.java");
+        assertTrue(Files.exists(source), "PlayerControlState.java source must exist");
+        String content = Files.readString(source);
+        assertTrue(content.contains("MAPPING_JUMP"),
+                "PlayerControlState must handle MAPPING_JUMP in onAction");
+        assertTrue(content.contains("characterControl.jump()"),
+                "PlayerControlState must call characterControl.jump() for jump action");
+    }
+
+    @Test
+    void sourceCallsSetJumpForce() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/player/PlayerControlState.java");
+        assertTrue(Files.exists(source), "PlayerControlState.java source must exist");
+        String content = Files.readString(source);
+        assertTrue(content.contains("setJumpForce"),
+                "PlayerControlState must call setJumpForce to configure jump force");
     }
 
     // ------------------------------------------------------------------ //
