@@ -76,8 +76,26 @@ public class PlayerControlState extends BaseAppState
      */
     public static final float EYE_HEIGHT = 1.6f;
 
-    /** Movement speed in world units per second. */
-    public static final float MOVE_SPEED = 60f;
+    /** Movement speed in world units per second (base walk speed). */
+    public static final float MOVE_SPEED = 2.0f;
+
+    /** Sprint speed multiplier (applied on top of MOVE_SPEED). */
+    public static final float SPRINT_MULTIPLIER = 1.3f;
+
+    /** Sneak speed multiplier (applied on top of MOVE_SPEED). */
+    public static final float SNEAK_MULTIPLIER = 0.5f;
+
+    /**
+     * Acceleration rate in units per second per second.
+     * With MOVE_SPEED=2.0, reaches full speed in ~0.5s (2.0/4.0 = 0.5s).
+     */
+    public static final float ACCEL_RATE = 4.0f;
+
+    /**
+     * Deceleration rate in units per second per second.
+     * With MOVE_SPEED=2.0, stops from full speed in ~0.25s (2.0/8.0 = 0.25s).
+     */
+    public static final float DECEL_RATE = 8.0f;
 
     /** Initial spawn position for the player (read from MapState). */
     public static final Vector3f SPAWN_POINT = MapState.SPAWN_POINT;
@@ -105,6 +123,23 @@ public class PlayerControlState extends BaseAppState
     private boolean backward;
     private boolean left;
     private boolean right;
+
+    // -- Sprint/sneak key tracking -------------------------------------
+    private boolean sprint;
+    private boolean sneak;
+
+    /** Current interpolated speed (scalar, units per second). */
+    private float currentSpeed;
+
+    // -- Airborne movement lockout (ADR-007 Decision 1/3) ---------------
+    /** Captured movement direction (normalized) at moment of leaving the ground. */
+    private Vector3f airborneDirection = new Vector3f();
+
+    /** Captured movement speed (scalar) at moment of leaving the ground. */
+    private float airborneSpeed;
+
+    /** Whether the player was on the ground last frame (for transition detection). */
+    private boolean wasOnGround = true;
 
     /** Cumulative pitch angle (radians). Positive = looking up. */
     private float pitchAngle;
@@ -195,7 +230,9 @@ public class PlayerControlState extends BaseAppState
             return;
         }
 
-        // -- Calculate movement direction in the XZ plane ---------------
+        boolean onGround = characterControl.isOnGround();
+
+        // -- Calculate desired movement direction in the XZ plane --------
         // Project the camera's forward direction onto the XZ plane
         Vector3f camDir = cam.getDirection().clone();
         camDir.setY(0f);
@@ -206,28 +243,74 @@ public class PlayerControlState extends BaseAppState
         camLeft.setY(0f);
         camLeft.normalizeLocal();
 
-        Vector3f walkDirection = new Vector3f(0f, 0f, 0f);
+        Vector3f desiredDirection = new Vector3f(0f, 0f, 0f);
 
         if (forward) {
-            walkDirection.addLocal(camDir);
+            desiredDirection.addLocal(camDir);
         }
         if (backward) {
-            walkDirection.subtractLocal(camDir);
+            desiredDirection.subtractLocal(camDir);
         }
         if (left) {
-            walkDirection.addLocal(camLeft);
+            desiredDirection.addLocal(camLeft);
         }
         if (right) {
-            walkDirection.subtractLocal(camLeft);
+            desiredDirection.subtractLocal(camLeft);
         }
 
-        // Normalize to prevent faster diagonal movement, then scale by MOVE_SPEED.
-        // BetterCharacterControl.setWalkDirection() uses the vector's magnitude
-        // as the speed — no tpf scaling needed; the physics engine handles timing.
-        if (walkDirection.lengthSquared() > 0f) {
-            walkDirection.normalizeLocal();
+        // Normalize to prevent faster diagonal movement
+        if (desiredDirection.lengthSquared() > 0f) {
+            desiredDirection.normalizeLocal();
         }
-        walkDirection.multLocal(MOVE_SPEED * tpf);
+
+        Vector3f walkDirection;
+
+        if (onGround) {
+            // -- Grounded movement: WASD input + accel/decel ---------------
+
+            // Compute target speed: sprint priority over sneak (ADR-007 Decision 5)
+            float targetSpeed;
+            if (sprint) {
+                targetSpeed = MOVE_SPEED * SPRINT_MULTIPLIER;
+            } else if (sneak) {
+                targetSpeed = MOVE_SPEED * SNEAK_MULTIPLIER;
+            } else {
+                targetSpeed = MOVE_SPEED;
+            }
+
+            // If no movement keys are pressed, target speed is 0 (decelerate to stop)
+            if (desiredDirection.lengthSquared() == 0f) {
+                targetSpeed = 0f;
+            }
+
+            // Smooth acceleration/deceleration (ADR-007 Decision 2)
+            float rate = (targetSpeed > currentSpeed) ? ACCEL_RATE : DECEL_RATE;
+            currentSpeed = moveToward(currentSpeed, targetSpeed, rate * tpf);
+
+            walkDirection = desiredDirection.mult(currentSpeed * tpf);
+
+            // Store grounded direction and speed for airborne capture
+            // (updated every grounded frame so the transition captures the latest)
+            if (desiredDirection.lengthSquared() > 0f) {
+                airborneDirection.set(desiredDirection);
+            }
+            airborneSpeed = currentSpeed;
+
+        } else {
+            // -- Airborne movement: locked direction and speed (ADR-007 Decision 3) --
+
+            // Detect grounded→airborne transition: capture velocity at moment of jump
+            if (wasOnGround) {
+                // airborneDirection and airborneSpeed already set from last grounded frame
+                LOG.fine("Grounded→airborne transition — captured direction="
+                        + airborneDirection + " speed=" + airborneSpeed);
+            }
+
+            // Replay captured direction and speed each frame (no WASD influence)
+            walkDirection = airborneDirection.mult(airborneSpeed * tpf);
+        }
+
+        wasOnGround = onGround;
 
         characterControl.setWalkDirection(walkDirection);
 
@@ -256,9 +339,16 @@ public class PlayerControlState extends BaseAppState
                 right = isPressed;
                 break;
             case PlayerInputState.MAPPING_JUMP:
-                if (isPressed) {
+                // Jump guard: only allow jump when grounded (REQ-009-14)
+                if (isPressed && characterControl.isOnGround()) {
                     characterControl.jump();
                 }
+                break;
+            case PlayerInputState.MAPPING_SPRINT:
+                sprint = isPressed;
+                break;
+            case PlayerInputState.MAPPING_SNEAK:
+                sneak = isPressed;
                 break;
             default:
                 // Ignore — analog-only mappings may fire here with no effect
@@ -340,5 +430,26 @@ public class PlayerControlState extends BaseAppState
         Vector3f newUp = pitchRotation.mult(cam.getUp());
 
         cam.lookAtDirection(newDirection, newUp);
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Movement helpers
+    // ------------------------------------------------------------------ //
+
+    /**
+     * Moves {@code current} toward {@code target} by at most {@code maxDelta}.
+     * Clamps the result so it never overshoots the target.
+     *
+     * @param current  the current value
+     * @param target   the target value
+     * @param maxDelta the maximum change (must be non-negative)
+     * @return the new value, clamped to {@code target}
+     */
+    private static float moveToward(float current, float target, float maxDelta) {
+        if (current < target) {
+            return Math.min(current + maxDelta, target);
+        } else {
+            return Math.max(current - maxDelta, target);
+        }
     }
 }
