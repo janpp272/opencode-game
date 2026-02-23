@@ -120,6 +120,17 @@ public class PlayerControlState extends BaseAppState
     private Node playerNode;
     private BetterCharacterControl characterControl;
 
+    /**
+     * Returns the player's scene graph Node. Used by other AppStates
+     * (e.g., EnemyState) to obtain the player's world position for
+     * distance checks and AI targeting.
+     *
+     * @return the player Node, or {@code null} if not yet initialized
+     */
+    public Node getPlayerNode() {
+        return playerNode;
+    }
+
     // -- Movement key tracking -----------------------------------------
     private boolean forward;
     private boolean backward;
