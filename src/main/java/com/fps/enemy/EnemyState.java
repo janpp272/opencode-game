@@ -1,25 +1,32 @@
 package com.fps.enemy;
 
+import com.fps.ai.AStarPathfinder;
+import com.fps.ai.Grid2D;
+import com.fps.ai.Pathfinder;
 import com.fps.character.BlockCharacterFactory;
 import com.fps.character.WalkAnimationControl;
+import com.fps.player.PlayerControlState;
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
+import com.jme3.scene.control.Control;
 
 import java.util.logging.Logger;
 
 /**
  * Manages the enemy lifecycle: spawning a single block character enemy at a
- * fixed map position, attaching patrol and animation controls, and cleaning
+ * fixed map position, attaching behavior and animation controls, and cleaning
  * up on removal.
  *
- * <p>This is the integration AppState that ties together the three NPC
- * entity systems introduced in EPIC-011 and EPIC-012:
+ * <p>This is the integration AppState that ties together the NPC entity
+ * systems for EPIC-013:
  * <ul>
  *   <li>{@link BlockCharacterFactory} — creates the enemy model</li>
  *   <li>{@link WalkAnimationControl} — drives limb swing animation</li>
- *   <li>{@link CirclePatrolControl} — drives circular patrol movement</li>
+ *   <li>{@link EnemyBehaviorControl} — drives PATROL/CHASE behavior</li>
+ *   <li>{@link Grid2D} and {@link AStarPathfinder} — pathfinding for CHASE</li>
  * </ul>
  *
  * <p>Per ADR-008, this AppState creates entities and attaches Controls — it
@@ -27,9 +34,8 @@ import java.util.logging.Logger;
  * in the Controls attached to the enemy Node.
  *
  * <p>The enemy has NO physics body — no physics controls are attached.
- * Movement is handled entirely by
- * {@link CirclePatrolControl} using direct scene-graph positioning
- * ({@code setLocalTranslation}).
+ * Movement is handled entirely by {@link EnemyBehaviorControl} using direct
+ * scene-graph positioning ({@code setLocalTranslation}).
  *
  * <p>Follows the {@link BaseAppState} lifecycle pattern (KL-010) with
  * symmetric {@code initialize()}/{@code cleanup()}.
@@ -43,6 +49,8 @@ import java.util.logging.Logger;
  *   <li>REQ-012-11: Registered in Main.java after WeaponState, before HudState</li>
  *   <li>REQ-012-12: Cleanup detaches Node and removes Controls</li>
  *   <li>REQ-012-13: Patrol center at spawn position</li>
+ *   <li>REQ-013-20: EnemyState constructs Grid2D and AStarPathfinder</li>
+ *   <li>REQ-013-24: onDisable disables all controls on enemy Node</li>
  * </ul>
  */
 public class EnemyState extends BaseAppState {
@@ -71,9 +79,10 @@ public class EnemyState extends BaseAppState {
     // ================================================================== //
 
     /**
-     * Spawns the enemy: creates the block character model, attaches animation
-     * and patrol controls, positions at {@link #SPAWN_POSITION}, and attaches
-     * to the root scene graph.
+     * Spawns the enemy: creates the block character model, constructs the
+     * navigation grid and pathfinder, attaches animation and behavior
+     * controls, positions at {@link #SPAWN_POSITION}, and attaches to the
+     * root scene graph.
      *
      * @param app the running application
      */
@@ -89,19 +98,34 @@ public class EnemyState extends BaseAppState {
         enemyNode.addControl(walkControl);
         walkControl.setWalking(true);
 
-        // 3. Attach CirclePatrolControl with center at spawn position
-        CirclePatrolControl patrolControl = new CirclePatrolControl(SPAWN_POSITION);
-        enemyNode.addControl(patrolControl);
+        // 3. Construct Grid2D from scene graph for pathfinding (REQ-013-21)
+        Node rootNode = (Node) app.getViewPort().getScenes().get(0);
+        Grid2D grid = new Grid2D(rootNode, Grid2D.DEFAULT_CELL_SIZE,
+                Grid2D.DEFAULT_ENTITY_RADIUS);
 
-        // 4. Set initial position at spawn (CirclePatrolControl will take over
-        //    positioning on the first frame, starting at angle 0 which is
-        //    center + (radius, 0, 0))
+        // 4. Construct AStarPathfinder with the navigation grid
+        Pathfinder pathfinder = new AStarPathfinder(grid);
+
+        // 5. Get the player spatial from PlayerControlState
+        PlayerControlState playerControlState =
+                getState(PlayerControlState.class);
+        Spatial playerSpatial = playerControlState.getPlayerNode();
+
+        // 6. Attach EnemyBehaviorControl with player spatial, pathfinder,
+        //    and patrol center at spawn position
+        EnemyBehaviorControl behaviorControl = new EnemyBehaviorControl(
+                playerSpatial, pathfinder, SPAWN_POSITION);
+        enemyNode.addControl(behaviorControl);
+
+        // 7. Set initial position at spawn (EnemyBehaviorControl will take over
+        //    positioning on the first frame)
         enemyNode.setLocalTranslation(SPAWN_POSITION);
 
-        // 5. Attach to rootNode
-        ((Node) app.getViewPort().getScenes().get(0)).attachChild(enemyNode);
+        // 8. Attach to rootNode
+        rootNode.attachChild(enemyNode);
 
-        LOG.info("EnemyState initialization complete — enemy spawned with patrol and animation");
+        LOG.info("EnemyState initialization complete — enemy spawned with "
+                + "behavior control and animation");
     }
 
     /**
@@ -141,11 +165,35 @@ public class EnemyState extends BaseAppState {
     }
 
     /**
-     * Called when this AppState is disabled. Currently a no-op — controls
-     * are always active while attached to the scene graph.
+     * Called when this AppState is disabled. Iterates all controls on the
+     * enemy Node and disables each one, freezing the enemy in place
+     * (REQ-013-24).
      */
     @Override
     protected void onDisable() {
-        // No-op: controls update automatically while the spatial is in the scene graph.
+        if (enemyNode != null) {
+            for (int i = 0; i < enemyNode.getNumControls(); i++) {
+                Control control = enemyNode.getControl(i);
+                if (control instanceof com.jme3.scene.control.AbstractControl) {
+                    ((com.jme3.scene.control.AbstractControl) control)
+                            .setEnabled(false);
+                }
+            }
+        }
+    }
+
+    // ================================================================== //
+    //  Public API
+    // ================================================================== //
+
+    /**
+     * Returns the enemy spatial (Node). Used by other AppStates
+     * (e.g., PlayerHealthState) to obtain the enemy's world position
+     * for distance checks.
+     *
+     * @return the enemy Node, or {@code null} if not yet initialized
+     */
+    public Spatial getEnemySpatial() {
+        return enemyNode;
     }
 }
