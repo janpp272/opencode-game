@@ -297,7 +297,7 @@ public class PlayerControlState extends BaseAppState
             // Use lastDirection for deceleration slide (player keeps sliding
             // in the last movement direction while currentSpeed ramps to 0).
             Vector3f effectiveDirection = isMoving ? walkDirection : lastDirection;
-            Vector3f finalWalkDir = effectiveDirection.mult(currentSpeed * tpf);
+            Vector3f finalWalkDir = effectiveDirection.mult(currentSpeed);
 
             characterControl.setWalkDirection(finalWalkDir);
 
@@ -314,7 +314,7 @@ public class PlayerControlState extends BaseAppState
             // Ignore sprint/sneak for speed modifications while airborne.
             // No acceleration or deceleration while airborne.
             // Apply preserved velocity each frame (ADR-007 Decision 3).
-            characterControl.setWalkDirection(airborneDirection.mult(airborneSpeed * tpf));
+            characterControl.setWalkDirection(airborneDirection.mult(airborneSpeed));
         }
 
         // Update transition detector for next frame
