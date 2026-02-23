@@ -3,7 +3,7 @@ package com.fps.core;
 import com.fps.player.PlayerControlState;
 import com.fps.player.PlayerInputState;
 import com.fps.shooting.ShootingState;
-import com.fps.world.WorldState;
+import com.fps.map.MapState;
 import com.jme3.app.SimpleApplication;
 import com.jme3.bullet.BulletAppState;
 
@@ -45,15 +45,15 @@ public class Main extends SimpleApplication {
         // 1. BulletAppState — creates and manages the PhysicsSpace.
         //    Must be first so the physics space exists before any
         //    AppState attempts to add physics controls to it.
-        // 2. WorldState — sets up the visible 3D world (ground, lighting,
-        //    sky, placeholder objects).
+        // 2. MapState — sets up the game map (ground plane, perimeter walls,
+        //    lighting, sky color).
         // 3. PlayerInputState — declares all named input mappings.
         // 4. PlayerControlState — processes input and drives camera/movement.
         // 5. ShootingState — handles shooting input and muzzle flash effect.
         BulletAppState bulletAppState = new BulletAppState();
         bulletAppState.setDebugEnabled(PHYSICS_DEBUG);
         stateManager.attach(bulletAppState);
-        stateManager.attach(new WorldState());
+        stateManager.attach(new MapState());
         stateManager.attach(new PlayerInputState());
         stateManager.attach(new PlayerControlState());
         stateManager.attach(new ShootingState());

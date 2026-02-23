@@ -344,27 +344,6 @@ class PlayerControlStateTest {
     }
 
     // ------------------------------------------------------------------ //
-    //  AC-03: WorldState ground physics — source-level checks
-    // ------------------------------------------------------------------ //
-
-    @Test
-    void worldStateSourceImportsRigidBodyControl() throws IOException {
-        Path source = Path.of("src/main/java/com/fps/world/WorldState.java");
-        assertTrue(Files.exists(source), "WorldState.java source must exist");
-        String content = Files.readString(source);
-        assertTrue(content.contains("import com.jme3.bullet.control.RigidBodyControl;"),
-                "WorldState must import RigidBodyControl for ground collision");
-    }
-
-    @Test
-    void worldStateSourceAddsGroundPhysics() throws IOException {
-        Path source = Path.of("src/main/java/com/fps/world/WorldState.java");
-        String content = Files.readString(source);
-        assertTrue(content.contains("new RigidBodyControl(0f)"),
-                "WorldState must add a RigidBodyControl(0f) for static ground collision");
-    }
-
-    // ------------------------------------------------------------------ //
     //  Helper
     // ------------------------------------------------------------------ //
 
