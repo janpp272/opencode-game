@@ -1,6 +1,7 @@
 package com.fps.map;
 
 import com.jme3.app.state.BaseAppState;
+import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -10,6 +11,8 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -95,12 +98,24 @@ class MapStateTest {
     // ------------------------------------------------------------------ //
 
     @Test
-    void sourceUsesUnshadedMaterial() throws IOException {
+    void sourceUsesLightingMaterial() throws IOException {
         Path source = Path.of("src/main/java/com/fps/map/MapState.java");
         assertTrue(Files.exists(source), "MapState.java source must exist");
         String content = Files.readString(source);
-        assertTrue(content.contains("Unshaded.j3md"),
-                "MapState must use Unshaded.j3md for programmatic materials");
+        assertTrue(content.contains("Lighting.j3md"),
+                "MapState must use Lighting.j3md for depth-distinguishable materials (AC-04)");
+    }
+
+    @Test
+    void sourceUsesLightingMaterialColors() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("UseMaterialColors"),
+                "Lighting material must set UseMaterialColors = true");
+        assertTrue(content.contains("\"Diffuse\""),
+                "Lighting material must set Diffuse color parameter");
+        assertTrue(content.contains("\"Ambient\""),
+                "Lighting material must set Ambient color parameter for ambient light response");
     }
 
     @Test
@@ -421,5 +436,135 @@ class MapStateTest {
         // Verify the angle is 30° (well under 45°)
         assertTrue(content.contains("Math.toRadians(30)"),
                 "Ramp angle should be 30° (≤45° for BetterCharacterControl compatibility)");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Lighting setup (TICKET-005-04, AC-01, AC-02)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceImportsDirectionalLight() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("import com.jme3.light.DirectionalLight;"),
+                "MapState must import DirectionalLight for sunlight simulation (AC-01)");
+    }
+
+    @Test
+    void sourceImportsAmbientLight() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("import com.jme3.light.AmbientLight;"),
+                "MapState must import AmbientLight for base illumination (AC-02)");
+    }
+
+    @Test
+    void sourceCreatesDirectionalLight() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("new DirectionalLight()"),
+                "MapState must create a DirectionalLight (AC-01)");
+        assertTrue(content.contains("setDirection"),
+                "DirectionalLight must have a direction set for sunlight simulation");
+    }
+
+    @Test
+    void sourceCreatesAmbientLight() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("new AmbientLight()"),
+                "MapState must create an AmbientLight (AC-02)");
+    }
+
+    @Test
+    void hasSunlightColorConstant() throws NoSuchFieldException, IllegalAccessException {
+        Field field = MapState.class.getDeclaredField("SUNLIGHT_COLOR");
+        assertTrue(Modifier.isStatic(field.getModifiers()), "SUNLIGHT_COLOR must be static");
+        assertTrue(Modifier.isFinal(field.getModifiers()), "SUNLIGHT_COLOR must be final");
+        assertEquals(ColorRGBA.class, field.getType(), "SUNLIGHT_COLOR must be of type ColorRGBA");
+        field.setAccessible(true);
+        ColorRGBA value = (ColorRGBA) field.get(null);
+        assertNotNull(value, "SUNLIGHT_COLOR must not be null");
+    }
+
+    @Test
+    void hasAmbientLightColorConstant() throws NoSuchFieldException, IllegalAccessException {
+        Field field = MapState.class.getDeclaredField("AMBIENT_LIGHT_COLOR");
+        assertTrue(Modifier.isStatic(field.getModifiers()), "AMBIENT_LIGHT_COLOR must be static");
+        assertTrue(Modifier.isFinal(field.getModifiers()), "AMBIENT_LIGHT_COLOR must be final");
+        assertEquals(ColorRGBA.class, field.getType(), "AMBIENT_LIGHT_COLOR must be of type ColorRGBA");
+        field.setAccessible(true);
+        ColorRGBA value = (ColorRGBA) field.get(null);
+        assertNotNull(value, "AMBIENT_LIGHT_COLOR must not be null");
+    }
+
+    @Test
+    void ambientLightIsLowerIntensityThanSunlight() throws NoSuchFieldException, IllegalAccessException {
+        Field sunlightField = MapState.class.getDeclaredField("SUNLIGHT_COLOR");
+        sunlightField.setAccessible(true);
+        ColorRGBA sunlight = (ColorRGBA) sunlightField.get(null);
+
+        Field ambientField = MapState.class.getDeclaredField("AMBIENT_LIGHT_COLOR");
+        ambientField.setAccessible(true);
+        ColorRGBA ambient = (ColorRGBA) ambientField.get(null);
+
+        float sunIntensity = (sunlight.r + sunlight.g + sunlight.b) / 3f;
+        float ambIntensity = (ambient.r + ambient.g + ambient.b) / 3f;
+        assertTrue(ambIntensity < sunIntensity,
+                "Ambient light should be lower intensity than sunlight to avoid washing out");
+    }
+
+    @Test
+    void sourceAddsLightsToRootNode() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("rootNode.addLight(ambientLight)"),
+                "AmbientLight must be added to rootNode");
+        assertTrue(content.contains("rootNode.addLight(directionalLight)"),
+                "DirectionalLight must be added to rootNode");
+    }
+
+    @Test
+    void sourceRemovesLightsInCleanup() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("rootNode.removeLight(ambientLight)"),
+                "AmbientLight must be removed from rootNode in cleanup");
+        assertTrue(content.contains("rootNode.removeLight(directionalLight)"),
+                "DirectionalLight must be removed from rootNode in cleanup");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Visual differentiation — distinct colors (TICKET-005-04, AC-03)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void allElementTypesHaveDistinctColors() throws NoSuchFieldException, IllegalAccessException {
+        // All color constants that represent distinct element types
+        String[] colorFieldNames = {
+                "GROUND_COLOR", "WALL_COLOR", "BUILDING_WALL_COLOR",
+                "BUILDING_ROOF_COLOR", "BUILDING_FLOOR_COLOR",
+                "CRATE_COLOR", "OBSTACLE_WALL_COLOR", "RAMP_COLOR"
+        };
+
+        Set<String> colorValues = new HashSet<>();
+        for (String fieldName : colorFieldNames) {
+            Field field = MapState.class.getDeclaredField(fieldName);
+            field.setAccessible(true);
+            ColorRGBA color = (ColorRGBA) field.get(null);
+            assertNotNull(color, fieldName + " must not be null");
+            // Encode color as a string for uniqueness check
+            String key = String.format("%.2f,%.2f,%.2f", color.r, color.g, color.b);
+            assertTrue(colorValues.add(key),
+                    fieldName + " must have a unique color value (duplicate: " + key + ")");
+        }
+    }
+
+    @Test
+    void sourceHasCreateLightingMaterialFactory() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/map/MapState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("createLightingMaterial("),
+                "MapState should have a createLightingMaterial factory method for Lighting.j3md materials");
     }
 }
