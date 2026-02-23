@@ -293,7 +293,7 @@ class CirclePatrolControlTest {
     }
 
     // ================================================================== //
-    //  Source-level — tangent direction (angle + PI/2)
+    //  Source-level — tangent direction (-angle)
     // ================================================================== //
 
     @Test

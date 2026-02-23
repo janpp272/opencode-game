@@ -130,8 +130,8 @@ public class CirclePatrolControl extends AbstractControl {
      *   <li>The position is computed: {@code x = center.x + radius * cos(angle)},
      *       {@code z = center.z + radius * sin(angle)}</li>
      *   <li>The Spatial's local translation is set to the computed position</li>
-     *   <li>The Spatial is rotated to face the tangent direction (angle + PI/2
-     *       around the Y axis)</li>
+     *   <li>The Spatial is rotated to face the tangent direction ({@code -angle}
+     *       around the Y axis, since jME's default forward is +Z)</li>
      * </ol>
      *
      * <p>tpf scaling is correct here per ADR-008 — we use
