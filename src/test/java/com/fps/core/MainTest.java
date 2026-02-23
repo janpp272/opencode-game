@@ -82,6 +82,7 @@ class MainTest {
         int inventoryPos = content.indexOf("stateManager.attach(new InventoryState())");
         int weaponPos = content.indexOf("stateManager.attach(new WeaponState())");
         int enemyPos = content.indexOf("stateManager.attach(new EnemyState())");
+        int healthPos = content.indexOf("stateManager.attach(new PlayerHealthState())");
         int hudPos = content.indexOf("stateManager.attach(new HudState())");
 
         assertTrue(bulletPos > 0, "BulletAppState must be attached via stateManager");
@@ -91,6 +92,7 @@ class MainTest {
         assertTrue(inventoryPos > 0, "InventoryState must be attached via stateManager");
         assertTrue(weaponPos > 0, "WeaponState must be attached via stateManager");
         assertTrue(enemyPos > 0, "EnemyState must be attached via stateManager");
+        assertTrue(healthPos > 0, "PlayerHealthState must be attached via stateManager");
         assertTrue(hudPos > 0, "HudState must be attached via stateManager");
 
         assertTrue(bulletPos < mapPos,
@@ -105,8 +107,10 @@ class MainTest {
                 "InventoryState must be registered before WeaponState");
         assertTrue(weaponPos < enemyPos,
                 "WeaponState must be registered before EnemyState");
-        assertTrue(enemyPos < hudPos,
-                "EnemyState must be registered before HudState");
+        assertTrue(enemyPos < healthPos,
+                "EnemyState must be registered before PlayerHealthState");
+        assertTrue(healthPos < hudPos,
+                "PlayerHealthState must be registered before HudState");
     }
 
     @Test
@@ -137,5 +141,47 @@ class MainTest {
         String content = Files.readString(mainSource);
         assertTrue(content.contains("import com.fps.hud.HudState;"),
                 "Main.java must import HudState");
+    }
+
+    // --- TICKET-013-03: PlayerHealthState registration tests ---
+
+    @Test
+    void mainImportsPlayerHealthState() throws IOException {
+        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
+        String content = Files.readString(mainSource);
+        assertTrue(content.contains("import com.fps.player.PlayerHealthState;"),
+                "Main.java must import PlayerHealthState");
+    }
+
+    @Test
+    void mainRegistersPlayerHealthState() throws IOException {
+        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
+        String content = Files.readString(mainSource);
+        assertTrue(content.contains("stateManager.attach(new PlayerHealthState())"),
+                "Main.java must register PlayerHealthState via stateManager.attach");
+    }
+
+    @Test
+    void mainRegistersPlayerHealthStateAfterEnemyState() throws IOException {
+        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
+        String content = Files.readString(mainSource);
+        int enemyPos = content.indexOf("stateManager.attach(new EnemyState())");
+        int healthPos = content.indexOf("stateManager.attach(new PlayerHealthState())");
+        assertTrue(enemyPos > 0, "EnemyState must be registered in Main.java");
+        assertTrue(healthPos > 0, "PlayerHealthState must be registered in Main.java");
+        assertTrue(enemyPos < healthPos,
+                "PlayerHealthState must be registered AFTER EnemyState");
+    }
+
+    @Test
+    void mainRegistersPlayerHealthStateBeforeHudState() throws IOException {
+        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
+        String content = Files.readString(mainSource);
+        int healthPos = content.indexOf("stateManager.attach(new PlayerHealthState())");
+        int hudPos = content.indexOf("stateManager.attach(new HudState())");
+        assertTrue(healthPos > 0, "PlayerHealthState must be registered in Main.java");
+        assertTrue(hudPos > 0, "HudState must be registered in Main.java");
+        assertTrue(healthPos < hudPos,
+                "PlayerHealthState must be registered BEFORE HudState");
     }
 }

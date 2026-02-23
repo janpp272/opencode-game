@@ -116,9 +116,38 @@ public class PlayerControlState extends BaseAppState
     private InputManager inputManager;
     private Camera cam;
 
+    /**
+     * Zeros the player's walk direction on the {@link BetterCharacterControl},
+     * stopping all physics-driven movement immediately.
+     *
+     * <p>Called by {@link PlayerHealthState} before disabling this AppState
+     * on player death (REQ-013-25) to prevent the player from sliding with
+     * residual velocity after death.
+     *
+     * <p>Per KL-018, {@code setWalkDirection()} does NOT use tpf — just pass
+     * {@link Vector3f#ZERO}.
+     */
+    public void stopMovement() {
+        if (characterControl != null) {
+            characterControl.setWalkDirection(Vector3f.ZERO);
+        }
+        currentSpeed = 0f;
+    }
+
     // -- Physics -------------------------------------------------------
     private Node playerNode;
     private BetterCharacterControl characterControl;
+
+    /**
+     * Returns the player's scene graph Node. Used by other AppStates
+     * (e.g., EnemyState) to obtain the player's world position for
+     * distance checks and AI targeting.
+     *
+     * @return the player Node, or {@code null} if not yet initialized
+     */
+    public Node getPlayerNode() {
+        return playerNode;
+    }
 
     // -- Movement key tracking -----------------------------------------
     private boolean forward;

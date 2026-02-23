@@ -2,6 +2,7 @@ package com.fps.enemy;
 
 import com.jme3.app.state.BaseAppState;
 import com.jme3.math.Vector3f;
+import com.jme3.scene.Spatial;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -21,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * named constants, and source-level patterns.
  *
  * <p>TICKET-012-02: Verifies AC-01 through AC-10 structurally.
+ * <p>TICKET-013-02: Updated for EnemyBehaviorControl replacement,
+ * Grid2D/AStarPathfinder integration, onDisable, getEnemySpatial.
  */
 class EnemyStateTest {
 
@@ -148,7 +151,7 @@ class EnemyStateTest {
             IllegalAccessException {
         Field field = EnemyState.class.getField("SPAWN_POSITION");
         Vector3f pos = (Vector3f) field.get(null);
-        float patrolRadius = CirclePatrolControl.PATROL_RADIUS;
+        float patrolRadius = EnemyBehaviorControl.PATROL_RADIUS;
         float minClearance = patrolRadius + 1f;
         // Distance to nearest wall on each axis (map extends to ±30)
         float distToWallX = 30f - Math.abs(pos.x);
@@ -188,12 +191,30 @@ class EnemyStateTest {
                 "EnemyState must import WalkAnimationControl");
     }
 
+    // ================================================================== //
+    //  AC-10: Source references EnemyBehaviorControl (not CirclePatrolControl)
+    // ================================================================== //
+
     @Test
-    void sourceImportsCirclePatrolControl() throws IOException {
+    void sourceReferencesEnemyBehaviorControl() throws IOException {
         String content = readSourceFile();
-        // CirclePatrolControl is in the same package, but check usage
-        assertTrue(content.contains("CirclePatrolControl"),
-                "EnemyState must reference CirclePatrolControl");
+        assertTrue(content.contains("EnemyBehaviorControl"),
+                "EnemyState must reference EnemyBehaviorControl");
+    }
+
+    @Test
+    void sourceDoesNotReferenceCirclePatrolControl() throws IOException {
+        String content = readSourceFile();
+        assertFalse(content.contains("CirclePatrolControl"),
+                "EnemyState must NOT reference CirclePatrolControl (replaced by "
+                + "EnemyBehaviorControl in TICKET-013-02)");
+    }
+
+    @Test
+    void sourceCreatesEnemyBehaviorControl() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("new EnemyBehaviorControl("),
+                "EnemyState must construct EnemyBehaviorControl");
     }
 
     // ================================================================== //
@@ -226,15 +247,53 @@ class EnemyStateTest {
     }
 
     // ================================================================== //
-    //  AC-06: Source attaches CirclePatrolControl with spawn as center
+    //  AC-11: Source constructs Grid2D and AStarPathfinder
     // ================================================================== //
 
     @Test
-    void sourceCreatesCirclePatrolControlWithSpawnCenter() throws IOException {
+    void sourceImportsGrid2D() throws IOException {
         String content = readSourceFile();
-        assertTrue(content.contains("new CirclePatrolControl(SPAWN_POSITION)")
-                || content.contains("new CirclePatrolControl(SPAWN_POSITION,"),
-                "EnemyState must create CirclePatrolControl with SPAWN_POSITION as center");
+        assertTrue(content.contains("import com.fps.ai.Grid2D"),
+                "EnemyState must import Grid2D for navigation grid construction");
+    }
+
+    @Test
+    void sourceImportsAStarPathfinder() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("import com.fps.ai.AStarPathfinder"),
+                "EnemyState must import AStarPathfinder for pathfinding construction");
+    }
+
+    @Test
+    void sourceConstructsGrid2D() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("new Grid2D("),
+                "EnemyState must construct Grid2D from scene graph");
+    }
+
+    @Test
+    void sourceConstructsAStarPathfinder() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("new AStarPathfinder("),
+                "EnemyState must construct AStarPathfinder with the navigation grid");
+    }
+
+    // ================================================================== //
+    //  AC-10: Source gets player spatial from PlayerControlState
+    // ================================================================== //
+
+    @Test
+    void sourceImportsPlayerControlState() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("import com.fps.player.PlayerControlState"),
+                "EnemyState must import PlayerControlState to get player spatial");
+    }
+
+    @Test
+    void sourceCallsGetPlayerNode() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("getPlayerNode()"),
+                "EnemyState must call getPlayerNode() on PlayerControlState");
     }
 
     // ================================================================== //
@@ -327,6 +386,39 @@ class EnemyStateTest {
         String content = readSourceFile();
         assertTrue(content.contains("extends BaseAppState"),
                 "EnemyState source must declare 'extends BaseAppState'");
+    }
+
+    // ================================================================== //
+    //  AC-15: onDisable disables controls (REQ-013-24)
+    // ================================================================== //
+
+    @Test
+    void sourceOnDisableCallsSetEnabledFalse() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("setEnabled(false)"),
+                "EnemyState onDisable() must call setEnabled(false) on controls");
+    }
+
+    @Test
+    void sourceOnDisableIteratesControls() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("getNumControls"),
+                "EnemyState onDisable() must iterate controls via getNumControls");
+    }
+
+    // ================================================================== //
+    //  getEnemySpatial() public method
+    // ================================================================== //
+
+    @Test
+    void hasGetEnemySpatialMethod() throws NoSuchMethodException {
+        Method method = EnemyState.class.getDeclaredMethod("getEnemySpatial");
+        assertNotNull(method,
+                "EnemyState must declare getEnemySpatial()");
+        assertTrue(Modifier.isPublic(method.getModifiers()),
+                "getEnemySpatial must be public");
+        assertEquals(Spatial.class, method.getReturnType(),
+                "getEnemySpatial must return Spatial");
     }
 
     // ================================================================== //

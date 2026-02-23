@@ -162,4 +162,75 @@ class HudStateTest {
         assertTrue(content.contains("import com.fps.inventory.Inventory;"),
                 "HudState must import Inventory for hotbar data");
     }
+
+    // --- TICKET-013-04: Health display and death screen tests ---
+
+    @Test
+    void hudStateReferencesPlayerHealthState() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("PlayerHealthState"),
+                "HudState must reference PlayerHealthState for health display");
+        assertTrue(content.contains("getState(PlayerHealthState.class)"),
+                "HudState must get PlayerHealthState via getState()");
+    }
+
+    @Test
+    void hudStateCallsGetHealth() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("getHealth()"),
+                "HudState must call getHealth() to read player health");
+    }
+
+    @Test
+    void hudStateCallsIsAlive() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("isAlive()"),
+                "HudState must call isAlive() to check player liveness");
+    }
+
+    @Test
+    void hudStateContainsYouDiedText() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("You Died"),
+                "HudState must contain 'You Died' death message text");
+    }
+
+    @Test
+    void hudStateUsesCullHintForDeathMessage() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("CullHint"),
+                "HudState must use CullHint for death message visibility");
+    }
+
+    @Test
+    void hudStateHasDeathMessageTextConstant() {
+        assertEquals("You Died", HudState.DEATH_MESSAGE_TEXT,
+                "DEATH_MESSAGE_TEXT must be 'You Died'");
+    }
+
+    @Test
+    void hudStateHasHealthPrefixConstant() {
+        assertEquals("HP: ", HudState.HEALTH_PREFIX,
+                "HEALTH_PREFIX must be 'HP: '");
+    }
+
+    @Test
+    void hudStateHasDeathMessageColorConstant() throws NoSuchFieldException {
+        Field field = HudState.class.getDeclaredField("DEATH_MESSAGE_COLOR");
+        assertTrue(Modifier.isPublic(field.getModifiers()));
+        assertTrue(Modifier.isStatic(field.getModifiers()));
+        assertTrue(Modifier.isFinal(field.getModifiers()));
+        assertEquals(ColorRGBA.class, field.getType());
+    }
+
+    @Test
+    void deathMessageColorIsRed() {
+        assertEquals(ColorRGBA.Red, HudState.DEATH_MESSAGE_COLOR,
+                "Death message color must be Red");
+    }
 }
