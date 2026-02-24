@@ -117,6 +117,10 @@ public class EnemyState extends BaseAppState {
                 playerSpatial, pathfinder, SPAWN_POSITION);
         enemyNode.addControl(behaviorControl);
 
+        // 6b. Attach EnemyHealthControl for damage tracking and death sequence
+        EnemyHealthControl healthControl = new EnemyHealthControl();
+        enemyNode.addControl(healthControl);
+
         // 7. Set initial position at spawn (EnemyBehaviorControl will take over
         //    positioning on the first frame)
         enemyNode.setLocalTranslation(SPAWN_POSITION);

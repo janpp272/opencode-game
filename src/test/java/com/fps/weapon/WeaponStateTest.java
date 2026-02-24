@@ -305,4 +305,40 @@ class WeaponStateTest {
         assertFalse(content.contains("import com.jme3.bullet"),
                 "WeaponState must not import from com.jme3.bullet — uses scene-graph ray, not physics ray");
     }
+
+    // ------------------------------------------------------------------ //
+    //  TICKET-014-02 — Damage wiring: EnemyHealthControl integration
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceImportsEnemyHealthControl() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("import com.fps.enemy.EnemyHealthControl;"),
+                "WeaponState must import EnemyHealthControl for damage delivery");
+    }
+
+    @Test
+    void sourceGetsEnemyHealthControl() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("getControl(EnemyHealthControl.class)"),
+                "WeaponState must retrieve EnemyHealthControl via getControl()");
+    }
+
+    @Test
+    void sourceCallsTakeDamage() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("takeDamage("),
+                "WeaponState must call takeDamage() on the EnemyHealthControl");
+    }
+
+    @Test
+    void sourceUsesDamagePerShotConstant() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("EnemyHealthControl.DAMAGE_PER_SHOT"),
+                "WeaponState must use EnemyHealthControl.DAMAGE_PER_SHOT constant for damage amount");
+    }
 }

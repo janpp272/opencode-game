@@ -422,6 +422,31 @@ class EnemyStateTest {
     }
 
     // ================================================================== //
+    //  TICKET-014-02 AC-04: Source attaches EnemyHealthControl
+    // ================================================================== //
+
+    @Test
+    void sourceImportsEnemyHealthControl() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("EnemyHealthControl"),
+                "EnemyState must reference EnemyHealthControl");
+    }
+
+    @Test
+    void sourceCreatesEnemyHealthControl() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("new EnemyHealthControl()"),
+                "EnemyState must construct EnemyHealthControl");
+    }
+
+    @Test
+    void sourceAttachesEnemyHealthControl() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("addControl(healthControl)"),
+                "EnemyState must attach EnemyHealthControl to the enemy Node");
+    }
+
+    // ================================================================== //
     //  Helpers
     // ================================================================== //
 

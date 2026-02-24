@@ -1,6 +1,7 @@
 package com.fps.weapon;
 
 import com.fps.character.BlockCharacterFactory;
+import com.fps.enemy.EnemyHealthControl;
 import com.fps.inventory.InventoryState;
 import com.fps.inventory.Item;
 import com.jme3.app.Application;
@@ -382,6 +383,12 @@ public class WeaponState extends BaseAppState implements ActionListener {
 
             if (lastHitEnemy != null) {
                 LOG.info("Hit enemy at " + lastHitPoint);
+                // Deal damage to the enemy (ADR-010 Decision 4: direct control lookup)
+                EnemyHealthControl healthControl =
+                        lastHitEnemy.getControl(EnemyHealthControl.class);
+                if (healthControl != null) {
+                    healthControl.takeDamage(EnemyHealthControl.DAMAGE_PER_SHOT);
+                }
             } else {
                 LOG.info("Hit world geometry at " + lastHitPoint);
             }
