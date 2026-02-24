@@ -23,8 +23,9 @@ import java.util.logging.Logger;
  * game loop, window management, and input system. FlyByCamera is explicitly
  * disabled because it conflicts with the custom FPS camera introduced in EPIC-002.
  *
- * <p>Default ESC-to-quit behavior is preserved. The InputManager remains
- * initialized and accessible for use by future AppStates.
+ * <p>The default jME ESC-to-quit mapping is deleted at startup so that
+ * PauseMenuState (EPIC-015) can bind ESC for pause/resume. The InputManager
+ * remains initialized and accessible for use by AppStates.
  */
 public class Main extends SimpleApplication {
 
@@ -40,6 +41,10 @@ public class Main extends SimpleApplication {
     @Override
     public void simpleInitApp() {
         LOG.info("Initializing FPS game application");
+
+        // Delete the default jME ESC mapping so PauseMenuState can bind
+        // ESC for pause/resume (EPIC-015, ADR-011).
+        inputManager.deleteMapping(SimpleApplication.INPUT_MAPPING_EXIT);
 
         // Disable FlyByCamera — it's a debug camera that will conflict
         // with the custom FPS camera controller added in EPIC-002.
@@ -76,6 +81,11 @@ public class Main extends SimpleApplication {
         stateManager.attach(new HudState());
         stateManager.attach(new DebugState());
 
+        // 11. GameManager — central state coordinator (ADR-011).
+        //     Registered after all gameplay AppStates, before menu AppStates.
+        //     Initializes into PLAYING state so existing gameplay works unchanged.
+        stateManager.attach(new GameManager());
+
         LOG.info("FPS game initialization complete");
     }
 
@@ -97,7 +107,7 @@ public class Main extends SimpleApplication {
 
     /**
      * Application entry point. Configures logging, creates, and starts the
-     * jME application with default settings (windowed 3D viewport, ESC to quit).
+     * jME application with default settings (windowed 3D viewport).
      *
      * @param args command-line arguments (unused)
      */
