@@ -63,6 +63,11 @@ import java.util.logging.Logger;
  * a max-range point is calculated. Hit detection is extracted into
  * {@code performHitDetection()} for maintainability (REQ-014-17).
  *
+ * <p>After hit detection, a visual tracer is spawned via
+ * {@link TracerFactory#createTracer} from the weapon muzzle position to
+ * the hit point (or max-range point). The tracer is attached to rootNode
+ * on every fire event regardless of what was hit (REQ-014-16).
+ *
  * <p>Requirements addressed:
  * <ul>
  *   <li>REQ-007-08: WeaponState queries InventoryState for active weapon</li>
@@ -78,6 +83,10 @@ import java.util.logging.Logger;
  *   <li>REQ-014-16: Handle hit-nothing case with max-range point</li>
  *   <li>REQ-014-17: Extract hit detection into separate method</li>
  *   <li>REQ-014-18: Store hit result for subsequent damage and tracer tickets</li>
+ *   <li>REQ-014-09: TracerControl lerps from muzzle to hit point</li>
+ *   <li>REQ-014-10: Tracer uses Box geometry with Unshaded.j3md material</li>
+ *   <li>REQ-014-11: TracerFactory creates tracer Spatial with TracerControl</li>
+ *   <li>REQ-014-12: Tracer spawned on every fire event via TracerFactory</li>
  * </ul>
  */
 public class WeaponState extends BaseAppState implements ActionListener {
@@ -342,6 +351,7 @@ public class WeaponState extends BaseAppState implements ActionListener {
                 shotSound.playInstance();
                 recoilOffset = -0.05f;
                 performHitDetection();
+                spawnTracer();
             }
         } else if (MAPPING_RELOAD.equals(name)) {
             if (activeWeapon != null) {
@@ -419,5 +429,34 @@ public class WeaponState extends BaseAppState implements ActionListener {
             current = current.getParent();
         }
         return null;
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Tracer spawning
+    // ------------------------------------------------------------------ //
+
+    /**
+     * Spawns a visual tracer from the weapon muzzle position to the last hit
+     * point. Called on every fire event regardless of what was hit (enemy,
+     * world geometry, or nothing) per REQ-014-16.
+     *
+     * <p>The muzzle position is calculated using the same camera-relative
+     * offsets as the weapon model positioning (KL-007). The tracer is created
+     * via {@link TracerFactory#createTracer} and attached to rootNode.
+     */
+    private void spawnTracer() {
+        if (lastHitPoint == null) {
+            return;
+        }
+
+        // Muzzle position: camera + forward/right/down offsets (same as weapon model)
+        Vector3f muzzlePos = cam.getLocation()
+                .add(cam.getDirection().mult(WEAPON_FORWARD_OFFSET))
+                .add(cam.getUp().mult(-WEAPON_DOWN_OFFSET))
+                .add(cam.getLeft().mult(-WEAPON_RIGHT_OFFSET));
+
+        Spatial tracer = TracerFactory.createTracer(
+                getApplication().getAssetManager(), muzzlePos, lastHitPoint);
+        rootNode.attachChild(tracer);
     }
 }

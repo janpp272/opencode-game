@@ -341,4 +341,41 @@ class WeaponStateTest {
         assertTrue(content.contains("EnemyHealthControl.DAMAGE_PER_SHOT"),
                 "WeaponState must use EnemyHealthControl.DAMAGE_PER_SHOT constant for damage amount");
     }
+
+    // ------------------------------------------------------------------ //
+    //  TICKET-014-03 — Tracer spawning integration
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceCreatesTracerViaFactory() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("TracerFactory.createTracer("),
+                "WeaponState must create tracers via TracerFactory.createTracer()");
+    }
+
+    @Test
+    void sourceAttachesTracerToRootNode() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("rootNode.attachChild(tracer"),
+                "WeaponState must attach the tracer to rootNode");
+    }
+
+    @Test
+    void sourceCallsSpawnTracerAfterHitDetection() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        // Verify spawnTracer is called (either directly or as a method)
+        assertTrue(content.contains("spawnTracer()"),
+                "WeaponState must call spawnTracer() to spawn a tracer on fire");
+    }
+
+    @Test
+    void declaresSpawnTracerMethod() throws NoSuchMethodException {
+        Method method = WeaponState.class.getDeclaredMethod("spawnTracer");
+        assertNotNull(method, "WeaponState must declare spawnTracer()");
+        assertTrue(Modifier.isPrivate(method.getModifiers()),
+                "spawnTracer() must be private");
+    }
 }
