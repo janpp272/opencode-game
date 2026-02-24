@@ -4,13 +4,16 @@ import com.fps.enemy.EnemyState;
 import com.fps.hud.HudState;
 import com.fps.inventory.InventoryState;
 import com.fps.map.MapState;
+import com.fps.menu.MainMenuState;
 import com.fps.player.PlayerControlState;
 import com.fps.player.PlayerHealthState;
 import com.fps.player.PlayerInputState;
 import com.fps.weapon.WeaponState;
 import com.jme3.app.Application;
+import com.jme3.app.SimpleApplication;
 import com.jme3.app.state.AppState;
 import com.jme3.app.state.BaseAppState;
+import com.jme3.bullet.BulletAppState;
 import com.jme3.input.InputManager;
 
 import java.util.Arrays;
@@ -99,6 +102,79 @@ public class GameManager extends BaseAppState {
     }
 
     /**
+     * Starts a new game session. Attaches fresh instances of all gameplay
+     * AppStates (including BulletAppState) and transitions to PLAYING.
+     *
+     * <p>Called by MainMenuState when the "Start" button is clicked.
+     * Disables MainMenuState so the menu UI is hidden during gameplay.
+     */
+    public void startGame() {
+        LOG.info("Starting new game — attaching gameplay AppStates");
+
+        SimpleApplication simpleApp = (SimpleApplication) getApplication();
+
+        // Attach BulletAppState first (physics space must exist before gameplay states)
+        BulletAppState bulletAppState = new BulletAppState();
+        bulletAppState.setDebugEnabled(Main.PHYSICS_DEBUG);
+        simpleApp.getStateManager().attach(bulletAppState);
+
+        // Attach all gameplay AppStates (fresh instances)
+        simpleApp.getStateManager().attach(new MapState());
+        simpleApp.getStateManager().attach(new PlayerInputState());
+        simpleApp.getStateManager().attach(new PlayerControlState());
+        simpleApp.getStateManager().attach(new InventoryState());
+        simpleApp.getStateManager().attach(new WeaponState());
+        simpleApp.getStateManager().attach(new EnemyState());
+        simpleApp.getStateManager().attach(new PlayerHealthState());
+        simpleApp.getStateManager().attach(new HudState());
+        simpleApp.getStateManager().attach(new DebugState());
+
+        // Disable MainMenuState to hide the menu
+        MainMenuState mainMenu = getState(MainMenuState.class);
+        if (mainMenu != null) {
+            mainMenu.setEnabled(false);
+        }
+
+        // Transition to PLAYING
+        requestState(GameState.PLAYING);
+    }
+
+    /**
+     * Returns to the main menu. Detaches all gameplay AppStates and
+     * BulletAppState, re-enables MainMenuState, and transitions to MAIN_MENU.
+     *
+     * <p>Called by PauseMenuState or DeathScreenState to return to the menu.
+     */
+    public void returnToMainMenu() {
+        LOG.info("Returning to main menu — detaching gameplay AppStates");
+
+        SimpleApplication simpleApp = (SimpleApplication) getApplication();
+
+        // Detach all gameplay AppStates
+        for (Class<? extends AppState> stateClass : GAMEPLAY_STATES) {
+            AppState state = getState(stateClass);
+            if (state != null) {
+                simpleApp.getStateManager().detach(state);
+            }
+        }
+
+        // Detach BulletAppState
+        BulletAppState bulletAppState = getState(BulletAppState.class);
+        if (bulletAppState != null) {
+            simpleApp.getStateManager().detach(bulletAppState);
+        }
+
+        // Re-enable MainMenuState
+        MainMenuState mainMenu = getState(MainMenuState.class);
+        if (mainMenu != null) {
+            mainMenu.setEnabled(true);
+        }
+
+        // Transition to MAIN_MENU
+        requestState(GameState.MAIN_MENU);
+    }
+
+    /**
      * Requests a state transition. If the transition is invalid, it is
      * silently rejected (logged at WARNING level, no crash).
      *
@@ -137,12 +213,12 @@ public class GameManager extends BaseAppState {
         LOG.info("Initializing GameManager");
         inputManager = app.getInputManager();
 
-        // Set cursor hidden and request PLAYING so existing gameplay works
-        // unchanged (menus not yet implemented — later tickets wire up MAIN_MENU boot)
-        applyCursorVisibility(GameState.PLAYING);
-        currentState = GameState.PLAYING;
+        // Boot into MAIN_MENU state — cursor visible, no gameplay AppStates
+        // attached yet. Gameplay starts when MainMenuState calls startGame().
+        applyCursorVisibility(GameState.MAIN_MENU);
+        currentState = GameState.MAIN_MENU;
 
-        LOG.info("GameManager initialized — starting in PLAYING state");
+        LOG.info("GameManager initialized — starting in MAIN_MENU state");
     }
 
     @Override
@@ -180,8 +256,7 @@ public class GameManager extends BaseAppState {
 
     /**
      * Batch-enables or batch-disables gameplay AppStates.
-     * Enabled in PLAYING, disabled in PAUSED and DEAD.
-     * MAIN_MENU transitions are handled by game reset (future ticket).
+     * Enabled in PLAYING, disabled in PAUSED, DEAD, and MAIN_MENU.
      */
     private void applyGameplayStates(GameState target) {
         boolean enable = (target == GameState.PLAYING);

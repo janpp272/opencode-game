@@ -49,70 +49,6 @@ class MainTest {
         assertNotNull(initMethod, "simpleInitApp() must be overridden in Main");
     }
 
-    // --- TICKET-004-01: BulletAppState structural tests ---
-
-    @Test
-    void bulletAppStateClassIsOnClasspath() {
-        // Verifies jme3-bullet dependency is available at compile/test time.
-        assertDoesNotThrow(() -> Class.forName("com.jme3.bullet.BulletAppState"),
-                "BulletAppState must be on the classpath (jme3-bullet dependency)");
-    }
-
-    @Test
-    void mainImportsBulletAppState() throws IOException {
-        // Verify that Main.java source file contains the BulletAppState import.
-        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
-        assertTrue(Files.exists(mainSource), "Main.java source file must exist");
-        String content = Files.readString(mainSource);
-        assertTrue(content.contains("import com.jme3.bullet.BulletAppState;"),
-                "Main.java must import BulletAppState");
-    }
-
-    @Test
-    void mainSourceRegistersBulletAppStateBeforeOtherStates() throws IOException {
-        // Verify registration order in source: BulletAppState appears before
-        // MapState, PlayerInputState, PlayerControlState, InventoryState, WeaponState.
-        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
-        String content = Files.readString(mainSource);
-
-        int bulletPos = content.indexOf("stateManager.attach(bulletAppState)");
-        int mapPos = content.indexOf("stateManager.attach(new MapState())");
-        int inputPos = content.indexOf("stateManager.attach(new PlayerInputState())");
-        int controlPos = content.indexOf("stateManager.attach(new PlayerControlState())");
-        int inventoryPos = content.indexOf("stateManager.attach(new InventoryState())");
-        int weaponPos = content.indexOf("stateManager.attach(new WeaponState())");
-        int enemyPos = content.indexOf("stateManager.attach(new EnemyState())");
-        int healthPos = content.indexOf("stateManager.attach(new PlayerHealthState())");
-        int hudPos = content.indexOf("stateManager.attach(new HudState())");
-
-        assertTrue(bulletPos > 0, "BulletAppState must be attached via stateManager");
-        assertTrue(mapPos > 0, "MapState must be attached via stateManager");
-        assertTrue(inputPos > 0, "PlayerInputState must be attached via stateManager");
-        assertTrue(controlPos > 0, "PlayerControlState must be attached via stateManager");
-        assertTrue(inventoryPos > 0, "InventoryState must be attached via stateManager");
-        assertTrue(weaponPos > 0, "WeaponState must be attached via stateManager");
-        assertTrue(enemyPos > 0, "EnemyState must be attached via stateManager");
-        assertTrue(healthPos > 0, "PlayerHealthState must be attached via stateManager");
-        assertTrue(hudPos > 0, "HudState must be attached via stateManager");
-
-        assertTrue(bulletPos < mapPos,
-                "BulletAppState must be registered before MapState");
-        assertTrue(mapPos < inputPos,
-                "MapState must be registered before PlayerInputState");
-        assertTrue(inputPos < controlPos,
-                "PlayerInputState must be registered before PlayerControlState");
-        assertTrue(controlPos < inventoryPos,
-                "PlayerControlState must be registered before InventoryState");
-        assertTrue(inventoryPos < weaponPos,
-                "InventoryState must be registered before WeaponState");
-        assertTrue(weaponPos < enemyPos,
-                "WeaponState must be registered before EnemyState");
-        assertTrue(enemyPos < healthPos,
-                "EnemyState must be registered before PlayerHealthState");
-        assertTrue(healthPos < hudPos,
-                "PlayerHealthState must be registered before HudState");
-    }
-
     @Test
     void mainHasPhysicsDebugConstant() throws NoSuchFieldException {
         Field debugField = Main.class.getDeclaredField("PHYSICS_DEBUG");
@@ -127,6 +63,13 @@ class MainTest {
     }
 
     @Test
+    void bulletAppStateClassIsOnClasspath() {
+        // Verifies jme3-bullet dependency is available at compile/test time.
+        assertDoesNotThrow(() -> Class.forName("com.jme3.bullet.BulletAppState"),
+                "BulletAppState must be on the classpath (jme3-bullet dependency)");
+    }
+
+    @Test
     void buildGradleDeclaresJme3JbulletDependency() throws IOException {
         Path buildFile = Path.of("build.gradle.kts");
         assertTrue(Files.exists(buildFile), "build.gradle.kts must exist");
@@ -135,53 +78,89 @@ class MainTest {
                 "build.gradle.kts must declare jme3-jbullet dependency");
     }
 
-    @Test
-    void mainImportsHudState() throws IOException {
-        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
-        String content = Files.readString(mainSource);
-        assertTrue(content.contains("import com.fps.hud.HudState;"),
-                "Main.java must import HudState");
-    }
-
-    // --- TICKET-013-03: PlayerHealthState registration tests ---
+    // --- MAIN_MENU boot sequence (TICKET-015-03) ---
 
     @Test
-    void mainImportsPlayerHealthState() throws IOException {
+    void mainRegistersGameManager() throws IOException {
         Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
+        assertTrue(Files.exists(mainSource), "Main.java must exist");
         String content = Files.readString(mainSource);
-        assertTrue(content.contains("import com.fps.player.PlayerHealthState;"),
-                "Main.java must import PlayerHealthState");
+        assertTrue(content.contains("stateManager.attach(new GameManager())"),
+                "Main.java must register GameManager via stateManager.attach");
     }
 
     @Test
-    void mainRegistersPlayerHealthState() throws IOException {
+    void mainRegistersMainMenuState() throws IOException {
         Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
+        assertTrue(Files.exists(mainSource), "Main.java must exist");
         String content = Files.readString(mainSource);
-        assertTrue(content.contains("stateManager.attach(new PlayerHealthState())"),
-                "Main.java must register PlayerHealthState via stateManager.attach");
+        assertTrue(content.contains("stateManager.attach(new MainMenuState())"),
+                "Main.java must register MainMenuState via stateManager.attach");
     }
 
     @Test
-    void mainRegistersPlayerHealthStateAfterEnemyState() throws IOException {
+    void mainRegistersMainMenuStateAfterGameManager() throws IOException {
         Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
         String content = Files.readString(mainSource);
-        int enemyPos = content.indexOf("stateManager.attach(new EnemyState())");
-        int healthPos = content.indexOf("stateManager.attach(new PlayerHealthState())");
-        assertTrue(enemyPos > 0, "EnemyState must be registered in Main.java");
-        assertTrue(healthPos > 0, "PlayerHealthState must be registered in Main.java");
-        assertTrue(enemyPos < healthPos,
-                "PlayerHealthState must be registered AFTER EnemyState");
+
+        int gameManagerPos = content.indexOf("stateManager.attach(new GameManager())");
+        int mainMenuPos = content.indexOf("stateManager.attach(new MainMenuState())");
+
+        assertTrue(gameManagerPos > 0, "GameManager must be registered in Main.java");
+        assertTrue(mainMenuPos > 0, "MainMenuState must be registered in Main.java");
+        assertTrue(mainMenuPos > gameManagerPos,
+                "MainMenuState must be registered after GameManager");
     }
 
     @Test
-    void mainRegistersPlayerHealthStateBeforeHudState() throws IOException {
+    void mainDoesNotAttachGameplayStatesAtStartup() throws IOException {
         Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
         String content = Files.readString(mainSource);
-        int healthPos = content.indexOf("stateManager.attach(new PlayerHealthState())");
-        int hudPos = content.indexOf("stateManager.attach(new HudState())");
-        assertTrue(healthPos > 0, "PlayerHealthState must be registered in Main.java");
-        assertTrue(hudPos > 0, "HudState must be registered in Main.java");
-        assertTrue(healthPos < hudPos,
-                "PlayerHealthState must be registered BEFORE HudState");
+
+        // Gameplay AppStates should NOT be attached directly in Main.java anymore.
+        // GameManager.startGame() handles this dynamically.
+        assertFalse(content.contains("new MapState()"),
+                "Main.java must NOT attach MapState at startup (ADR-011)");
+        assertFalse(content.contains("new PlayerInputState()"),
+                "Main.java must NOT attach PlayerInputState at startup (ADR-011)");
+        assertFalse(content.contains("new PlayerControlState()"),
+                "Main.java must NOT attach PlayerControlState at startup (ADR-011)");
+        assertFalse(content.contains("new HudState()"),
+                "Main.java must NOT attach HudState at startup (ADR-011)");
+        assertFalse(content.contains("new EnemyState()"),
+                "Main.java must NOT attach EnemyState at startup (ADR-011)");
+        assertFalse(content.contains("new BulletAppState()"),
+                "Main.java must NOT attach BulletAppState at startup (ADR-011)");
+    }
+
+    @Test
+    void mainDeletesEscMapping() throws IOException {
+        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
+        assertTrue(Files.exists(mainSource), "Main.java must exist");
+        String content = Files.readString(mainSource);
+        assertTrue(content.contains("inputManager.deleteMapping(SimpleApplication.INPUT_MAPPING_EXIT)"),
+                "Main.java must delete the default ESC mapping");
+    }
+
+    @Test
+    void mainDeletesEscMappingBeforeStateRegistration() throws IOException {
+        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
+        String content = Files.readString(mainSource);
+
+        int deletePos = content.indexOf("inputManager.deleteMapping(SimpleApplication.INPUT_MAPPING_EXIT)");
+        int firstAttach = content.indexOf("stateManager.attach(");
+
+        assertTrue(deletePos > 0, "ESC mapping deletion must exist");
+        assertTrue(firstAttach > 0, "State registration must exist");
+        assertTrue(deletePos < firstAttach,
+                "ESC mapping must be deleted before any state registration");
+    }
+
+    @Test
+    void mainImportsMainMenuState() throws IOException {
+        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
+        String content = Files.readString(mainSource);
+        assertTrue(content.contains("import com.fps.menu.MainMenuState;"),
+                "Main.java must import MainMenuState");
     }
 }

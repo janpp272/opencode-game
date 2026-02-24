@@ -75,14 +75,13 @@ class DebugStateTest {
     // --- Source-level tests ---
 
     @Test
-    void mainReferencesDebugState() throws IOException {
-        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
-        assertTrue(Files.exists(mainSource), "Main.java must exist");
-        String content = Files.readString(mainSource);
+    void gameManagerReferencesDebugState() throws IOException {
+        // Since TICKET-015-03, gameplay AppStates are attached by GameManager.startGame()
+        Path gmSource = Path.of("src/main/java/com/fps/core/GameManager.java");
+        assertTrue(Files.exists(gmSource), "GameManager.java must exist");
+        String content = Files.readString(gmSource);
         assertTrue(content.contains("new DebugState()"),
-                "Main.java must instantiate DebugState");
-        assertTrue(content.contains("stateManager.attach(new DebugState())"),
-                "Main.java must attach DebugState via stateManager");
+                "GameManager must instantiate DebugState in startGame()");
     }
 
     @Test
@@ -109,12 +108,13 @@ class DebugStateTest {
 
     @Test
     void debugStateRegisteredAfterHudState() throws IOException {
-        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
-        String content = Files.readString(mainSource);
-        int hudPos = content.indexOf("stateManager.attach(new HudState())");
-        int debugPos = content.indexOf("stateManager.attach(new DebugState())");
-        assertTrue(hudPos > 0, "HudState must be attached via stateManager");
-        assertTrue(debugPos > 0, "DebugState must be attached via stateManager");
+        // Since TICKET-015-03, gameplay AppStates are attached by GameManager.startGame()
+        Path gmSource = Path.of("src/main/java/com/fps/core/GameManager.java");
+        String content = Files.readString(gmSource);
+        int hudPos = content.indexOf("new HudState()");
+        int debugPos = content.indexOf("new DebugState()");
+        assertTrue(hudPos > 0, "HudState must be attached in GameManager");
+        assertTrue(debugPos > 0, "DebugState must be attached in GameManager");
         assertTrue(debugPos > hudPos,
                 "DebugState must be registered after HudState");
     }
