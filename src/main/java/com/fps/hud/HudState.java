@@ -1,8 +1,11 @@
 package com.fps.hud;
 
+import com.fps.core.GameManager;
+import com.fps.core.GameState;
 import com.fps.inventory.Inventory;
 import com.fps.inventory.InventoryState;
 import com.fps.inventory.Item;
+import com.fps.menu.MenuButton;
 import com.fps.player.PlayerHealthState;
 import com.fps.weapon.Weapon;
 import com.fps.weapon.WeaponState;
@@ -11,8 +14,13 @@ import com.jme3.app.SimpleApplication;
 import com.jme3.app.state.BaseAppState;
 import com.jme3.font.BitmapFont;
 import com.jme3.font.BitmapText;
+import com.jme3.input.InputManager;
+import com.jme3.input.MouseInput;
+import com.jme3.input.controls.ActionListener;
+import com.jme3.input.controls.MouseButtonTrigger;
 import com.jme3.material.Material;
 import com.jme3.math.ColorRGBA;
+import com.jme3.math.Vector2f;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
@@ -23,11 +31,19 @@ import java.util.logging.Logger;
 
 /**
  * HUD overlay AppState that displays crosshair, ammo counter, reload indicator,
- * low-ammo warning, health display, and death screen. Pure read-only consumer
- * of WeaponState, InventoryState, and PlayerHealthState.
+ * low-ammo warning, health display, death screen, and death screen buttons.
+ * Pure read-only consumer of WeaponState, InventoryState, and PlayerHealthState.
  *
  * <p>All elements are BitmapText attached to the guiNode. No external
  * UI framework — pure jME BitmapText only.
+ *
+ * <p>When the player dies, HudState is disabled by the game coordinator as
+ * part of the DEAD state transition. The {@code onDisable()} method detects
+ * the DEAD state and makes the death overlay visible (death message and three
+ * buttons: Restart, Return to Main Menu, Quit to Desktop). A mouse click
+ * listener registered in {@code initialize()} handles button clicks only
+ * when the player is dead. Hover effects are updated within the click
+ * listener since {@code update()} does not run when the state is disabled.
  *
  * <p>Requirements addressed:
  * <ul>
@@ -46,6 +62,10 @@ import java.util.logging.Logger;
  *   <li>REQ-008-13: Low-ammo warning color</li>
  *   <li>REQ-013-16: Health display from PlayerHealthState</li>
  *   <li>REQ-013-17: Death screen when player dies</li>
+ *   <li>REQ-015-20: Restart button on death screen</li>
+ *   <li>REQ-015-21: Return to Main Menu button on death screen</li>
+ *   <li>REQ-015-22: Quit to Desktop button on death screen</li>
+ *   <li>REQ-015-23: Death screen buttons visible only when dead</li>
  * </ul>
  */
 public class HudState extends BaseAppState {
@@ -97,8 +117,25 @@ public class HudState extends BaseAppState {
     /** Background color for inactive hotbar slots. */
     public static final ColorRGBA SLOT_COLOR_INACTIVE = new ColorRGBA(0.2f, 0.2f, 0.2f, 0.5f);
 
+    /** Input mapping name for the death screen mouse click. */
+    public static final String MAPPING_DEATH_CLICK = "DeathScreenClick";
+
+    /** Death screen button labels. */
+    public static final String BUTTON_RESTART = "Restart";
+    public static final String BUTTON_RETURN_MENU = "Return to Main Menu";
+    public static final String BUTTON_QUIT_DESKTOP = "Quit to Desktop";
+
+    /** Death screen button dimensions in pixels. */
+    public static final float DEATH_BUTTON_WIDTH = 250f;
+    public static final float DEATH_BUTTON_HEIGHT = 50f;
+
+    /** Vertical gap between death screen buttons in pixels. */
+    public static final float DEATH_BUTTON_GAP = 20f;
+
     // -- Runtime references --
+    private SimpleApplication app;
     private Node guiNode;
+    private InputManager inputManager;
     private AppSettings settings;
 
     // -- HUD elements --
@@ -108,6 +145,13 @@ public class HudState extends BaseAppState {
     private BitmapText healthText;
     private BitmapText deathMessage;
 
+    // -- Death screen buttons --
+    private MenuButton restartButton;
+    private MenuButton returnMenuButton;
+    private MenuButton quitDesktopButton;
+    private ActionListener deathClickListener;
+    private boolean deathButtonsVisible;
+
     // -- Hotbar elements --
     private Geometry[] slotBackgrounds;
     private BitmapText[] slotNumbers;
@@ -115,14 +159,17 @@ public class HudState extends BaseAppState {
     private Material[] slotMaterials;
 
     @Override
-    protected void initialize(Application app) {
+    protected void initialize(Application application) {
         LOG.info("Initializing HudState");
 
-        SimpleApplication simpleApp = (SimpleApplication) app;
-        guiNode = simpleApp.getGuiNode();
-        settings = app.getContext().getSettings();
+        this.app = (SimpleApplication) application;
+        guiNode = app.getGuiNode();
+        inputManager = application.getInputManager();
+        settings = application.getContext().getSettings();
+        deathButtonsVisible = false;
 
-        BitmapFont guiFont = app.getAssetManager().loadFont("Interface/Fonts/Default.fnt");
+        BitmapFont guiFont = application.getAssetManager()
+                .loadFont("Interface/Fonts/Default.fnt");
 
         // -- Crosshair --
         crosshair = new BitmapText(guiFont);
@@ -172,6 +219,55 @@ public class HudState extends BaseAppState {
         deathMessage.setCullHint(Spatial.CullHint.Always); // Hidden initially
         guiNode.attachChild(deathMessage);
 
+        // -- Death screen buttons (below "You Died" text, centered, initially hidden) --
+        float buttonX = settings.getWidth() / 2f - DEATH_BUTTON_WIDTH / 2f;
+        float buttonTopY = deathY - deathMessage.getLineHeight() - DEATH_BUTTON_GAP;
+
+        float restartY = buttonTopY - DEATH_BUTTON_HEIGHT;
+        restartButton = new MenuButton(BUTTON_RESTART, buttonX, restartY,
+                DEATH_BUTTON_WIDTH, DEATH_BUTTON_HEIGHT, application.getAssetManager());
+        restartButton.getNode().setCullHint(Spatial.CullHint.Always);
+        restartButton.attachTo(guiNode);
+
+        float returnMenuY = restartY - DEATH_BUTTON_GAP - DEATH_BUTTON_HEIGHT;
+        returnMenuButton = new MenuButton(BUTTON_RETURN_MENU, buttonX, returnMenuY,
+                DEATH_BUTTON_WIDTH, DEATH_BUTTON_HEIGHT, application.getAssetManager());
+        returnMenuButton.getNode().setCullHint(Spatial.CullHint.Always);
+        returnMenuButton.attachTo(guiNode);
+
+        float quitDesktopY = returnMenuY - DEATH_BUTTON_GAP - DEATH_BUTTON_HEIGHT;
+        quitDesktopButton = new MenuButton(BUTTON_QUIT_DESKTOP, buttonX, quitDesktopY,
+                DEATH_BUTTON_WIDTH, DEATH_BUTTON_HEIGHT, application.getAssetManager());
+        quitDesktopButton.getNode().setCullHint(Spatial.CullHint.Always);
+        quitDesktopButton.attachTo(guiNode);
+
+        // -- Mouse click listener for death screen buttons --
+        inputManager.addMapping(MAPPING_DEATH_CLICK,
+                new MouseButtonTrigger(MouseInput.BUTTON_LEFT));
+
+        deathClickListener = (name, isPressed, tpf) -> {
+            if (!isPressed || !deathButtonsVisible) {
+                return;
+            }
+            Vector2f cursor = inputManager.getCursorPosition();
+            float cx = cursor.x;
+            float cy = cursor.y;
+
+            // Update hover effects on click (since update() does not run when disabled)
+            restartButton.updateHover(cx, cy);
+            returnMenuButton.updateHover(cx, cy);
+            quitDesktopButton.updateHover(cx, cy);
+
+            if (restartButton.isClicked(cx, cy)) {
+                onRestartClicked();
+            } else if (returnMenuButton.isClicked(cx, cy)) {
+                onReturnToMenuClicked();
+            } else if (quitDesktopButton.isClicked(cx, cy)) {
+                onQuitToDesktopClicked();
+            }
+        };
+        inputManager.addListener(deathClickListener, MAPPING_DEATH_CLICK);
+
         // -- Hotbar (bottom-center, 9 slots) --
         float totalWidth = SLOT_COUNT * SLOT_WIDTH + (SLOT_COUNT - 1) * SLOT_GAP;
         float startX = settings.getWidth() / 2f - totalWidth / 2f;
@@ -188,7 +284,8 @@ public class HudState extends BaseAppState {
             // Slot background quad
             Quad quad = new Quad(SLOT_WIDTH, SLOT_HEIGHT);
             Geometry bg = new Geometry("HotbarSlot" + i, quad);
-            Material mat = new Material(app.getAssetManager(), "Common/MatDefs/Misc/Unshaded.j3md");
+            Material mat = new Material(application.getAssetManager(),
+                    "Common/MatDefs/Misc/Unshaded.j3md");
             mat.setColor("Color", SLOT_COLOR_INACTIVE);
             bg.setMaterial(mat);
             bg.setLocalTranslation(slotX, startY - SLOT_HEIGHT, 1);
@@ -219,13 +316,26 @@ public class HudState extends BaseAppState {
     }
 
     @Override
-    protected void cleanup(Application app) {
+    protected void cleanup(Application application) {
         LOG.info("Cleaning up HudState");
         crosshair.removeFromParent();
         ammoCounter.removeFromParent();
         reloadIndicator.removeFromParent();
         healthText.removeFromParent();
         deathMessage.removeFromParent();
+
+        // Cleanup death screen buttons
+        restartButton.detachFromParent();
+        returnMenuButton.detachFromParent();
+        quitDesktopButton.detachFromParent();
+
+        // Deregister death screen click listener and mapping
+        if (inputManager != null) {
+            inputManager.removeListener(deathClickListener);
+            if (inputManager.hasMapping(MAPPING_DEATH_CLICK)) {
+                inputManager.deleteMapping(MAPPING_DEATH_CLICK);
+            }
+        }
 
         // Cleanup hotbar elements
         for (int i = 0; i < SLOT_COUNT; i++) {
@@ -239,6 +349,11 @@ public class HudState extends BaseAppState {
         reloadIndicator = null;
         healthText = null;
         deathMessage = null;
+        restartButton = null;
+        returnMenuButton = null;
+        quitDesktopButton = null;
+        deathClickListener = null;
+        deathButtonsVisible = false;
         slotBackgrounds = null;
         slotNumbers = null;
         slotItemNames = null;
@@ -249,12 +364,19 @@ public class HudState extends BaseAppState {
 
     @Override
     protected void onEnable() {
-        // No action needed.
+        // Hide death screen buttons when re-enabled (game restarted)
+        hideDeathButtons();
     }
 
     @Override
     protected void onDisable() {
-        // No action needed.
+        // When HudState is disabled due to the DEAD state, show the death
+        // overlay (message and buttons). In other states (PAUSED, MAIN_MENU),
+        // the death screen remains hidden.
+        GameManager gameManager = getState(GameManager.class);
+        if (gameManager != null && gameManager.getCurrentState() == GameState.DEAD) {
+            showDeathButtons();
+        }
     }
 
     @Override
@@ -271,6 +393,16 @@ public class HudState extends BaseAppState {
             if (!playerHealthState.isAlive()) {
                 deathMessage.setCullHint(Spatial.CullHint.Inherit);
             }
+        }
+
+        // -- Update hover effects for death buttons when visible --
+        if (deathButtonsVisible) {
+            Vector2f cursor = inputManager.getCursorPosition();
+            float cx = cursor.x;
+            float cy = cursor.y;
+            restartButton.updateHover(cx, cy);
+            returnMenuButton.updateHover(cx, cy);
+            quitDesktopButton.updateHover(cx, cy);
         }
 
         WeaponState weaponState = getState(WeaponState.class);
@@ -326,5 +458,117 @@ public class HudState extends BaseAppState {
                 }
             }
         }
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Death screen visibility management
+    // ------------------------------------------------------------------ //
+
+    /**
+     * Shows the death overlay: death message and three death screen buttons.
+     * Called from {@code onDisable()} when the game transitions to the DEAD
+     * state.
+     */
+    private void showDeathButtons() {
+        deathMessage.setCullHint(Spatial.CullHint.Inherit);
+        restartButton.getNode().setCullHint(Spatial.CullHint.Inherit);
+        returnMenuButton.getNode().setCullHint(Spatial.CullHint.Inherit);
+        quitDesktopButton.getNode().setCullHint(Spatial.CullHint.Inherit);
+        deathButtonsVisible = true;
+        LOG.info("Death screen buttons shown");
+    }
+
+    /**
+     * Hides the death overlay: death message and three death screen buttons.
+     * Called from {@code onEnable()} when the game transitions away from
+     * the DEAD state (e.g., restart).
+     */
+    private void hideDeathButtons() {
+        deathMessage.setCullHint(Spatial.CullHint.Always);
+        restartButton.getNode().setCullHint(Spatial.CullHint.Always);
+        returnMenuButton.getNode().setCullHint(Spatial.CullHint.Always);
+        quitDesktopButton.getNode().setCullHint(Spatial.CullHint.Always);
+        deathButtonsVisible = false;
+        LOG.info("Death screen buttons hidden");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Death screen button handlers
+    // ------------------------------------------------------------------ //
+
+    /**
+     * Handles the "Restart" button click. Detaches all gameplay states
+     * (returning to main menu) then immediately starts a fresh game.
+     * This ensures a complete reset — fresh health, position, and enemies.
+     */
+    private void onRestartClicked() {
+        LOG.info("Restart button clicked — resetting and starting fresh game");
+        GameManager gameManager = getState(GameManager.class);
+        if (gameManager != null) {
+            hideDeathButtons();
+            gameManager.returnToMainMenu();
+            gameManager.startGame();
+        }
+    }
+
+    /**
+     * Handles the "Return to Main Menu" button click. Detaches all gameplay
+     * states and transitions to the main menu screen.
+     */
+    private void onReturnToMenuClicked() {
+        LOG.info("Return to Main Menu button clicked — returning to main menu");
+        GameManager gameManager = getState(GameManager.class);
+        if (gameManager != null) {
+            hideDeathButtons();
+            gameManager.returnToMainMenu();
+        }
+    }
+
+    /**
+     * Handles the "Quit to Desktop" button click. Stops the application.
+     */
+    private void onQuitToDesktopClicked() {
+        LOG.info("Quit to Desktop button clicked — stopping application");
+        app.stop();
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Accessors (for testing)
+    // ------------------------------------------------------------------ //
+
+    /**
+     * Returns the restart button.
+     *
+     * @return the Restart MenuButton
+     */
+    public MenuButton getRestartButton() {
+        return restartButton;
+    }
+
+    /**
+     * Returns the Return to Main Menu button.
+     *
+     * @return the Return to Main Menu MenuButton
+     */
+    public MenuButton getReturnMenuButton() {
+        return returnMenuButton;
+    }
+
+    /**
+     * Returns the Quit to Desktop button.
+     *
+     * @return the Quit to Desktop MenuButton
+     */
+    public MenuButton getQuitDesktopButton() {
+        return quitDesktopButton;
+    }
+
+    /**
+     * Returns whether the death screen buttons are currently visible.
+     *
+     * @return true if death buttons are visible
+     */
+    public boolean isDeathButtonsVisible() {
+        return deathButtonsVisible;
     }
 }

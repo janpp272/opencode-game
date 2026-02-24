@@ -1,5 +1,6 @@
 package com.fps.hud;
 
+import com.fps.menu.MenuButton;
 import com.jme3.app.state.BaseAppState;
 import com.jme3.math.ColorRGBA;
 import org.junit.jupiter.api.Test;
@@ -232,5 +233,197 @@ class HudStateTest {
     void deathMessageColorIsRed() {
         assertEquals(ColorRGBA.Red, HudState.DEATH_MESSAGE_COLOR,
                 "Death message color must be Red");
+    }
+
+    // --- TICKET-015-07: Death screen button tests ---
+
+    @Test
+    void hudStateHasRestartButtonLabel() {
+        assertEquals("Restart", HudState.BUTTON_RESTART,
+                "BUTTON_RESTART must be 'Restart'");
+    }
+
+    @Test
+    void hudStateHasReturnMenuButtonLabel() {
+        assertEquals("Return to Main Menu", HudState.BUTTON_RETURN_MENU,
+                "BUTTON_RETURN_MENU must be 'Return to Main Menu'");
+    }
+
+    @Test
+    void hudStateHasQuitDesktopButtonLabel() {
+        assertEquals("Quit to Desktop", HudState.BUTTON_QUIT_DESKTOP,
+                "BUTTON_QUIT_DESKTOP must be 'Quit to Desktop'");
+    }
+
+    @Test
+    void hudStateHasDeathButtonDimensionConstants() throws NoSuchFieldException {
+        Field widthField = HudState.class.getDeclaredField("DEATH_BUTTON_WIDTH");
+        assertTrue(Modifier.isPublic(widthField.getModifiers()));
+        assertTrue(Modifier.isStatic(widthField.getModifiers()));
+        assertTrue(Modifier.isFinal(widthField.getModifiers()));
+        assertEquals(float.class, widthField.getType());
+
+        Field heightField = HudState.class.getDeclaredField("DEATH_BUTTON_HEIGHT");
+        assertTrue(Modifier.isPublic(heightField.getModifiers()));
+        assertTrue(Modifier.isStatic(heightField.getModifiers()));
+        assertTrue(Modifier.isFinal(heightField.getModifiers()));
+        assertEquals(float.class, heightField.getType());
+
+        Field gapField = HudState.class.getDeclaredField("DEATH_BUTTON_GAP");
+        assertTrue(Modifier.isPublic(gapField.getModifiers()));
+        assertTrue(Modifier.isStatic(gapField.getModifiers()));
+        assertTrue(Modifier.isFinal(gapField.getModifiers()));
+        assertEquals(float.class, gapField.getType());
+    }
+
+    @Test
+    void hudStateHasDeathClickMappingConstant() {
+        assertEquals("DeathScreenClick", HudState.MAPPING_DEATH_CLICK,
+                "MAPPING_DEATH_CLICK must be 'DeathScreenClick'");
+    }
+
+    @Test
+    void hudStateHasRestartButtonAccessor() throws NoSuchMethodException {
+        Method method = HudState.class.getMethod("getRestartButton");
+        assertEquals(MenuButton.class, method.getReturnType(),
+                "getRestartButton() must return MenuButton");
+    }
+
+    @Test
+    void hudStateHasReturnMenuButtonAccessor() throws NoSuchMethodException {
+        Method method = HudState.class.getMethod("getReturnMenuButton");
+        assertEquals(MenuButton.class, method.getReturnType(),
+                "getReturnMenuButton() must return MenuButton");
+    }
+
+    @Test
+    void hudStateHasQuitDesktopButtonAccessor() throws NoSuchMethodException {
+        Method method = HudState.class.getMethod("getQuitDesktopButton");
+        assertEquals(MenuButton.class, method.getReturnType(),
+                "getQuitDesktopButton() must return MenuButton");
+    }
+
+    @Test
+    void hudStateHasDeathButtonsVisibleAccessor() throws NoSuchMethodException {
+        Method method = HudState.class.getMethod("isDeathButtonsVisible");
+        assertEquals(boolean.class, method.getReturnType(),
+                "isDeathButtonsVisible() must return boolean");
+    }
+
+    @Test
+    void hudStateHasDeathButtonFields() throws NoSuchFieldException {
+        Field restartField = HudState.class.getDeclaredField("restartButton");
+        assertEquals(MenuButton.class, restartField.getType(),
+                "restartButton must be of type MenuButton");
+
+        Field returnMenuField = HudState.class.getDeclaredField("returnMenuButton");
+        assertEquals(MenuButton.class, returnMenuField.getType(),
+                "returnMenuButton must be of type MenuButton");
+
+        Field quitDesktopField = HudState.class.getDeclaredField("quitDesktopButton");
+        assertEquals(MenuButton.class, quitDesktopField.getType(),
+                "quitDesktopButton must be of type MenuButton");
+    }
+
+    @Test
+    void hudStateImportsMenuButton() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("import com.fps.menu.MenuButton;"),
+                "HudState must import MenuButton for death screen buttons");
+    }
+
+    @Test
+    void hudStateImportsGameManager() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("import com.fps.core.GameManager;"),
+                "HudState must import GameManager for restart and return to menu");
+    }
+
+    @Test
+    void hudStateCallsReturnToMainMenu() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("returnToMainMenu()"),
+                "HudState must call returnToMainMenu() for menu and restart buttons");
+    }
+
+    @Test
+    void hudStateCallsStartGame() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("startGame()"),
+                "HudState must call startGame() for restart button");
+    }
+
+    @Test
+    void hudStateCallsAppStop() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("app.stop()"),
+                "HudState must call app.stop() for quit to desktop button");
+    }
+
+    @Test
+    void hudStateUsesDeathButtonCullHint() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("CullHint.Always"),
+                "HudState must use CullHint.Always to hide death buttons");
+        assertTrue(content.contains("CullHint.Inherit"),
+                "HudState must use CullHint.Inherit to show death buttons");
+    }
+
+    @Test
+    void hudStateRegistersMouseClickListener() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("MouseButtonTrigger"),
+                "HudState must register a MouseButtonTrigger for death button clicks");
+        assertTrue(content.contains("addListener"),
+                "HudState must add a click listener for death buttons");
+    }
+
+    @Test
+    void hudStateDeregistersListenerInCleanup() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("removeListener"),
+                "HudState must remove the click listener in cleanup");
+        assertTrue(content.contains("deleteMapping"),
+                "HudState must delete the input mapping in cleanup");
+    }
+
+    @Test
+    void hudStateChecksDeathButtonsVisibleBeforeProcessingClicks() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("deathButtonsVisible"),
+                "HudState must check deathButtonsVisible before processing clicks");
+    }
+
+    @Test
+    void hudStateCallsIsClickedOnButtons() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("restartButton.isClicked"),
+                "HudState must call isClicked on restartButton");
+        assertTrue(content.contains("returnMenuButton.isClicked"),
+                "HudState must call isClicked on returnMenuButton");
+        assertTrue(content.contains("quitDesktopButton.isClicked"),
+                "HudState must call isClicked on quitDesktopButton");
+    }
+
+    @Test
+    void hudStateCallsUpdateHoverOnButtons() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/hud/HudState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("restartButton.updateHover"),
+                "HudState must call updateHover on restartButton");
+        assertTrue(content.contains("returnMenuButton.updateHover"),
+                "HudState must call updateHover on returnMenuButton");
+        assertTrue(content.contains("quitDesktopButton.updateHover"),
+                "HudState must call updateHover on quitDesktopButton");
     }
 }
