@@ -16,7 +16,9 @@ import com.jme3.app.state.BaseAppState;
 import com.jme3.bullet.BulletAppState;
 import com.jme3.input.InputManager;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +27,7 @@ import java.util.logging.Logger;
 
 /**
  * Central game state coordinator — the single authority for state transitions,
- * cursor management, and gameplay AppState batch enable/disable.
+ * cursor management, and gameplay AppState lifecycle management.
  *
  * <p>Owns the current {@link GameState} and provides {@link #requestState(GameState)}
  * for validated transitions. Invalid transitions are silently rejected (no crash).
@@ -39,8 +41,19 @@ import java.util.logging.Logger;
  *
  * <p>Gameplay AppStates are batch-enabled on {@link GameState#PLAYING} and
  * batch-disabled on {@link GameState#PAUSED} and {@link GameState#DEAD}.
- * {@code BulletAppState} is explicitly excluded from batch operations
- * (ADR-011 Decision 2, Decision 4).
+ * The physics engine ({@code BulletAppState}) is explicitly excluded from
+ * batch operations and persists across all game states (ADR-011 Decision 2,
+ * Decision 4). It is attached once during the first {@link #startGame()} call
+ * and never detached, so the physics space survives reset cycles. Each
+ * gameplay AppState removes its own physics controls during {@code cleanup()},
+ * naturally emptying the physics space (KL-019).
+ *
+ * <p>On game reset (quit to menu, then start again), all gameplay AppStates
+ * are detached in reverse dependency order, then fresh instances are attached
+ * in forward dependency order. This guarantees a clean slate — health is
+ * MAX, player is at spawn, NPC is alive, weapon has full ammo, HUD is
+ * correct. The currently-attached gameplay AppState instances are tracked
+ * in {@link #attachedGameplayStates} so they can be cleanly detached.
  *
  * <p>Registration order in Main.java: after all gameplay AppStates, before
  * menu AppStates.
@@ -53,9 +66,11 @@ public class GameManager extends BaseAppState {
     private static final Logger LOG = Logger.getLogger(GameManager.class.getName());
 
     /**
-     * The list of gameplay AppState classes subject to batch enable/disable.
-     * Order matches the dependency registration order in Main.java.
-     * BulletAppState is intentionally excluded (ADR-011).
+     * The list of gameplay AppState classes subject to batch enable/disable
+     * and detach/reattach during game reset. Order matches the dependency
+     * registration order: MapState first, DebugState last. Detach order is
+     * the reverse of this list. The physics engine is intentionally excluded
+     * (ADR-011) — it persists across all game states.
      */
     public static final List<Class<? extends AppState>> GAMEPLAY_STATES = Arrays.asList(
             MapState.class,
@@ -84,6 +99,14 @@ public class GameManager extends BaseAppState {
     private InputManager inputManager;
 
     /**
+     * Currently-attached gameplay AppState instances, tracked so they can be
+     * cleanly detached during game reset. Populated during
+     * {@link #attachGameplayStates()} and cleared during
+     * {@link #detachGameplayStates()}.
+     */
+    private final List<AppState> attachedGameplayStates = new ArrayList<>();
+
+    /**
      * Returns the current game state.
      *
      * @return the current {@link GameState}
@@ -102,32 +125,40 @@ public class GameManager extends BaseAppState {
     }
 
     /**
-     * Starts a new game session. Attaches fresh instances of all gameplay
-     * AppStates (including BulletAppState) and transitions to PLAYING.
+     * Returns an unmodifiable view of the currently-attached gameplay
+     * AppState instances. Useful for diagnostics and testing.
      *
-     * <p>Called by MainMenuState when the "Start" button is clicked.
-     * Disables MainMenuState so the menu UI is hidden during gameplay.
+     * @return unmodifiable list of attached gameplay AppStates
+     */
+    public List<AppState> getAttachedGameplayStates() {
+        return Collections.unmodifiableList(attachedGameplayStates);
+    }
+
+    /**
+     * Starts a new game session. If the physics engine is not yet attached,
+     * it is attached first (first-time boot). Then fresh instances of all
+     * gameplay AppStates are attached in dependency order, MainMenuState is
+     * disabled, and the game transitions to PLAYING.
+     *
+     * <p>Called by MainMenuState when the "Start" button is clicked. Safe to
+     * call on both first launch and subsequent launches after a reset —
+     * the physics engine persists and gameplay AppStates are always fresh.
      */
     public void startGame() {
         LOG.info("Starting new game — attaching gameplay AppStates");
 
         SimpleApplication simpleApp = (SimpleApplication) getApplication();
 
-        // Attach BulletAppState first (physics space must exist before gameplay states)
-        BulletAppState bulletAppState = new BulletAppState();
-        bulletAppState.setDebugEnabled(Main.PHYSICS_DEBUG);
-        simpleApp.getStateManager().attach(bulletAppState);
+        // Attach BulletAppState if not already attached (persists across resets)
+        BulletAppState bulletAppState = getState(BulletAppState.class);
+        if (bulletAppState == null) {
+            bulletAppState = new BulletAppState();
+            bulletAppState.setDebugEnabled(Main.PHYSICS_DEBUG);
+            simpleApp.getStateManager().attach(bulletAppState);
+        }
 
-        // Attach all gameplay AppStates (fresh instances)
-        simpleApp.getStateManager().attach(new MapState());
-        simpleApp.getStateManager().attach(new PlayerInputState());
-        simpleApp.getStateManager().attach(new PlayerControlState());
-        simpleApp.getStateManager().attach(new InventoryState());
-        simpleApp.getStateManager().attach(new WeaponState());
-        simpleApp.getStateManager().attach(new EnemyState());
-        simpleApp.getStateManager().attach(new PlayerHealthState());
-        simpleApp.getStateManager().attach(new HudState());
-        simpleApp.getStateManager().attach(new DebugState());
+        // Attach fresh gameplay AppStates in dependency order
+        attachGameplayStates();
 
         // Disable MainMenuState to hide the menu
         MainMenuState mainMenu = getState(MainMenuState.class);
@@ -140,29 +171,21 @@ public class GameManager extends BaseAppState {
     }
 
     /**
-     * Returns to the main menu. Detaches all gameplay AppStates and
-     * BulletAppState, re-enables MainMenuState, and transitions to MAIN_MENU.
+     * Returns to the main menu. Detaches all gameplay AppStates in reverse
+     * dependency order, re-enables MainMenuState, and transitions to
+     * MAIN_MENU. The physics engine persists — it is NOT detached.
      *
-     * <p>Called by PauseMenuState or DeathScreenState to return to the menu.
+     * <p>Each gameplay AppState's {@code cleanup()} removes its own physics
+     * controls from the physics space (KL-019), so the physics space
+     * naturally empties without explicit bulk clearing.
+     *
+     * <p>Called by PauseMenuState when "Quit to Main Menu" is clicked.
      */
     public void returnToMainMenu() {
         LOG.info("Returning to main menu — detaching gameplay AppStates");
 
-        SimpleApplication simpleApp = (SimpleApplication) getApplication();
-
-        // Detach all gameplay AppStates
-        for (Class<? extends AppState> stateClass : GAMEPLAY_STATES) {
-            AppState state = getState(stateClass);
-            if (state != null) {
-                simpleApp.getStateManager().detach(state);
-            }
-        }
-
-        // Detach BulletAppState
-        BulletAppState bulletAppState = getState(BulletAppState.class);
-        if (bulletAppState != null) {
-            simpleApp.getStateManager().detach(bulletAppState);
-        }
+        // Detach all gameplay AppStates in reverse dependency order
+        detachGameplayStates();
 
         // Re-enable MainMenuState
         MainMenuState mainMenu = getState(MainMenuState.class);
@@ -238,6 +261,56 @@ public class GameManager extends BaseAppState {
     }
 
     // ------------------------------------------------------------------ //
+    //  Gameplay AppState attach/detach
+    // ------------------------------------------------------------------ //
+
+    /**
+     * Attaches fresh instances of all gameplay AppStates in dependency order.
+     * Stores references in {@link #attachedGameplayStates} for later detach.
+     */
+    private void attachGameplayStates() {
+        SimpleApplication simpleApp = (SimpleApplication) getApplication();
+
+        AppState[] freshStates = {
+                new MapState(),
+                new PlayerInputState(),
+                new PlayerControlState(),
+                new InventoryState(),
+                new WeaponState(),
+                new EnemyState(),
+                new PlayerHealthState(),
+                new HudState(),
+                new DebugState()
+        };
+
+        attachedGameplayStates.clear();
+        for (AppState state : freshStates) {
+            simpleApp.getStateManager().attach(state);
+            attachedGameplayStates.add(state);
+        }
+
+        LOG.info("Attached " + freshStates.length + " gameplay AppStates in dependency order");
+    }
+
+    /**
+     * Detaches all currently-tracked gameplay AppState instances in reverse
+     * dependency order. Clears {@link #attachedGameplayStates} afterward.
+     */
+    private void detachGameplayStates() {
+        SimpleApplication simpleApp = (SimpleApplication) getApplication();
+
+        // Detach in reverse order for clean teardown
+        for (int i = attachedGameplayStates.size() - 1; i >= 0; i--) {
+            AppState state = attachedGameplayStates.get(i);
+            simpleApp.getStateManager().detach(state);
+        }
+
+        LOG.info("Detached " + attachedGameplayStates.size()
+                + " gameplay AppStates in reverse dependency order");
+        attachedGameplayStates.clear();
+    }
+
+    // ------------------------------------------------------------------ //
     //  Internal helpers
     // ------------------------------------------------------------------ //
 
@@ -261,11 +334,8 @@ public class GameManager extends BaseAppState {
     private void applyGameplayStates(GameState target) {
         boolean enable = (target == GameState.PLAYING);
 
-        for (Class<? extends AppState> stateClass : GAMEPLAY_STATES) {
-            AppState state = getState(stateClass);
-            if (state != null) {
-                state.setEnabled(enable);
-            }
+        for (AppState state : attachedGameplayStates) {
+            state.setEnabled(enable);
         }
 
         LOG.fine("Gameplay AppStates " + (enable ? "enabled" : "disabled") + " for state " + target);

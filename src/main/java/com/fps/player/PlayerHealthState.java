@@ -1,5 +1,7 @@
 package com.fps.player;
 
+import com.fps.core.GameManager;
+import com.fps.core.GameState;
 import com.fps.enemy.EnemyHealthControl;
 import com.fps.enemy.EnemyState;
 import com.jme3.app.Application;
@@ -236,8 +238,9 @@ public class PlayerHealthState extends BaseAppState {
     // ================================================================== //
 
     /**
-     * Triggers the death state: zeros player movement, then disables
-     * sibling AppStates to freeze the game.
+     * Triggers the death state: zeros player movement, disables sibling
+     * AppStates to freeze the game, and notifies the GameManager so it
+     * can manage cursor visibility and future death screen buttons.
      */
     private void triggerDeath() {
         LOG.info("Player died — triggering death state");
@@ -256,6 +259,13 @@ public class PlayerHealthState extends BaseAppState {
         //    onDisable() disables all controls on enemy Node)
         enemyState.setEnabled(false);
 
-        LOG.info("Death state triggered — game frozen");
+        // 5. Notify GameManager of death for cursor management and
+        //    state coordination (TICKET-015-05, REQ-015-26)
+        GameManager gameManager = getState(GameManager.class);
+        if (gameManager != null) {
+            gameManager.requestState(GameState.DEAD);
+        }
+
+        LOG.info("Death state triggered — game frozen, GameManager notified");
     }
 }
