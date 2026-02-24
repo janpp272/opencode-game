@@ -1,5 +1,6 @@
 package com.fps.player;
 
+import com.fps.core.GameManager;
 import com.fps.map.MapState;
 import com.jme3.app.Application;
 import com.jme3.app.SimpleApplication;
@@ -33,7 +34,7 @@ import java.util.logging.Logger;
  *   <li>The camera follows the player node: each frame,
  *       {@code cam.setLocation(playerNode.getWorldTranslation() + eyeHeight)}.</li>
  *   <li>Pitch is clamped to ~89 degrees to prevent the camera from flipping.</li>
- *   <li>The mouse cursor is captured (hidden and locked) during gameplay.</li>
+ *   <li>Cursor visibility is managed centrally by {@code GameManager} (ADR-011).</li>
  *   <li>All physics parameters are defined as named constants (ADR-004, REQ-004-10).</li>
  *   <li>{@link #SPAWN_POINT} defines the initial player position (REQ-004-09).</li>
  * </ul>
@@ -217,9 +218,6 @@ public class PlayerControlState extends BaseAppState
         // Position camera at spawn point + eye height, facing along +Z initially
         cam.setLocation(SPAWN_POINT.add(0f, EYE_HEIGHT, 0f));
 
-        // Capture the mouse cursor
-        inputManager.setCursorVisible(false);
-
         // Initialize pitch to 0 (looking straight ahead)
         pitchAngle = 0f;
 
@@ -242,9 +240,6 @@ public class PlayerControlState extends BaseAppState
 
         // Detach player node from scene graph
         playerNode.removeFromParent();
-
-        // Restore cursor visibility
-        inputManager.setCursorVisible(true);
 
         LOG.info("PlayerControlState cleanup complete");
     }
@@ -397,7 +392,10 @@ public class PlayerControlState extends BaseAppState
 
     @Override
     public void onAnalog(String name, float value, float tpf) {
-        float sensitivity = PlayerInputState.MOUSE_SENSITIVITY;
+        GameManager gameManager = getState(GameManager.class);
+        float sensitivity = (gameManager != null)
+                ? gameManager.getGameSettings().getSensitivity()
+                : PlayerInputState.MOUSE_SENSITIVITY;
 
         switch (name) {
             case PlayerInputState.MAPPING_LOOK_LEFT:

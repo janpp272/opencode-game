@@ -257,46 +257,47 @@ class InventoryStateTest {
 
     @Test
     void mainSourceImportsInventoryState() throws IOException {
-        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
-        assertTrue(Files.exists(mainSource), "Main.java source file must exist");
-        String content = Files.readString(mainSource);
+        // Since TICKET-015-03, gameplay AppStates are imported by GameManager, not Main.
+        Path gmSource = Path.of("src/main/java/com/fps/core/GameManager.java");
+        assertTrue(Files.exists(gmSource), "GameManager.java must exist");
+        String content = Files.readString(gmSource);
         assertTrue(content.contains("import com.fps.inventory.InventoryState;"),
-                "Main.java must import InventoryState");
+                "GameManager must import InventoryState");
     }
 
     @Test
-    void mainSourceRegistersInventoryStateBetweenPlayerControlAndWeapon() throws IOException {
-        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
-        String content = Files.readString(mainSource);
+    void gameManagerRegistersInventoryStateBetweenPlayerControlAndWeapon() throws IOException {
+        Path gmSource = Path.of("src/main/java/com/fps/core/GameManager.java");
+        String content = Files.readString(gmSource);
 
-        int controlPos = content.indexOf("stateManager.attach(new PlayerControlState())");
-        int inventoryPos = content.indexOf("stateManager.attach(new InventoryState())");
-        int weaponPos = content.indexOf("stateManager.attach(new WeaponState())");
+        int controlPos = content.indexOf("new PlayerControlState()");
+        int inventoryPos = content.indexOf("new InventoryState()");
+        int weaponPos = content.indexOf("new WeaponState()");
 
         assertTrue(controlPos > 0,
-                "PlayerControlState must be attached via stateManager");
+                "PlayerControlState must be attached in GameManager");
         assertTrue(inventoryPos > 0,
-                "InventoryState must be attached via stateManager");
+                "InventoryState must be attached in GameManager");
         assertTrue(weaponPos > 0,
-                "WeaponState must be attached via stateManager");
+                "WeaponState must be attached in GameManager");
 
         assertTrue(controlPos < inventoryPos,
-                "PlayerControlState must be registered before InventoryState");
+                "PlayerControlState must be before InventoryState");
         assertTrue(inventoryPos < weaponPos,
-                "InventoryState must be registered before WeaponState");
+                "InventoryState must be before WeaponState");
     }
 
     @Test
-    void mainSourceRegistersFullOrderCorrectly() throws IOException {
-        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
-        String content = Files.readString(mainSource);
+    void gameManagerRegistersFullOrderCorrectly() throws IOException {
+        Path gmSource = Path.of("src/main/java/com/fps/core/GameManager.java");
+        String content = Files.readString(gmSource);
 
-        int bulletPos = content.indexOf("stateManager.attach(bulletAppState)");
-        int mapPos = content.indexOf("stateManager.attach(new MapState())");
-        int inputPos = content.indexOf("stateManager.attach(new PlayerInputState())");
-        int controlPos = content.indexOf("stateManager.attach(new PlayerControlState())");
-        int inventoryPos = content.indexOf("stateManager.attach(new InventoryState())");
-        int weaponPos = content.indexOf("stateManager.attach(new WeaponState())");
+        int bulletPos = content.indexOf("new BulletAppState()");
+        int mapPos = content.indexOf("new MapState()");
+        int inputPos = content.indexOf("new PlayerInputState()");
+        int controlPos = content.indexOf("new PlayerControlState()");
+        int inventoryPos = content.indexOf("new InventoryState()");
+        int weaponPos = content.indexOf("new WeaponState()");
 
         assertTrue(bulletPos > 0, "BulletAppState must be attached");
         assertTrue(mapPos > 0, "MapState must be attached");

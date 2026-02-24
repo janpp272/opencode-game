@@ -359,6 +359,42 @@ class PlayerHealthStateTest {
     }
 
     // ================================================================== //
+    //  TICKET-015-05: triggerDeath() notifies GameManager (AC-06)
+    // ================================================================== //
+
+    @Test
+    void sourceImportsGameManager() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("import com.fps.core.GameManager;"),
+                "PlayerHealthState must import GameManager "
+                + "for death notification (TICKET-015-05, AC-06)");
+    }
+
+    @Test
+    void sourceImportsGameState() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("import com.fps.core.GameState;"),
+                "PlayerHealthState must import GameState "
+                + "for death notification (TICKET-015-05, AC-06)");
+    }
+
+    @Test
+    void triggerDeathCallsRequestStateDead() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("requestState(GameState.DEAD)"),
+                "triggerDeath() must call gameManager.requestState(GameState.DEAD) "
+                + "to notify GameManager of player death (TICKET-015-05, AC-06)");
+    }
+
+    @Test
+    void triggerDeathLooksUpGameManager() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("getState(GameManager.class)"),
+                "triggerDeath() must look up GameManager via getState() "
+                + "for death notification (TICKET-015-05, AC-06)");
+    }
+
+    // ================================================================== //
     //  Helpers
     // ================================================================== //
 

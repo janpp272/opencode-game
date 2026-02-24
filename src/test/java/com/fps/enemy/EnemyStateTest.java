@@ -319,44 +319,38 @@ class EnemyStateTest {
     // ================================================================== //
 
     @Test
-    void mainJavaImportsEnemyState() throws IOException {
-        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
-        assertTrue(Files.exists(mainSource), "Main.java must exist");
-        String content = Files.readString(mainSource);
-        assertTrue(content.contains("import com.fps.enemy.EnemyState"),
-                "Main.java must import EnemyState");
+    void gameManagerRegistersEnemyState() throws IOException {
+        // Since TICKET-015-03, gameplay AppStates are attached by GameManager.startGame(),
+        // not in Main.java directly.
+        Path gmSource = Path.of("src/main/java/com/fps/core/GameManager.java");
+        assertTrue(Files.exists(gmSource), "GameManager.java must exist");
+        String content = Files.readString(gmSource);
+        assertTrue(content.contains("new EnemyState()"),
+                "GameManager must attach EnemyState in startGame()");
     }
 
     @Test
-    void mainJavaRegistersEnemyState() throws IOException {
-        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
-        String content = Files.readString(mainSource);
-        assertTrue(content.contains("stateManager.attach(new EnemyState())"),
-                "Main.java must register EnemyState via stateManager.attach");
-    }
-
-    @Test
-    void mainJavaRegistersEnemyStateAfterWeaponState() throws IOException {
-        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
-        String content = Files.readString(mainSource);
-        int weaponPos = content.indexOf("stateManager.attach(new WeaponState())");
-        int enemyPos = content.indexOf("stateManager.attach(new EnemyState())");
-        assertTrue(weaponPos > 0, "WeaponState must be registered in Main.java");
-        assertTrue(enemyPos > 0, "EnemyState must be registered in Main.java");
+    void gameManagerRegistersEnemyStateAfterWeaponState() throws IOException {
+        Path gmSource = Path.of("src/main/java/com/fps/core/GameManager.java");
+        String content = Files.readString(gmSource);
+        int weaponPos = content.indexOf("new WeaponState()");
+        int enemyPos = content.indexOf("new EnemyState()");
+        assertTrue(weaponPos > 0, "WeaponState must be attached in GameManager");
+        assertTrue(enemyPos > 0, "EnemyState must be attached in GameManager");
         assertTrue(weaponPos < enemyPos,
-                "EnemyState must be registered AFTER WeaponState");
+                "EnemyState must be attached AFTER WeaponState");
     }
 
     @Test
-    void mainJavaRegistersEnemyStateBeforeHudState() throws IOException {
-        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
-        String content = Files.readString(mainSource);
-        int enemyPos = content.indexOf("stateManager.attach(new EnemyState())");
-        int hudPos = content.indexOf("stateManager.attach(new HudState())");
-        assertTrue(enemyPos > 0, "EnemyState must be registered in Main.java");
-        assertTrue(hudPos > 0, "HudState must be registered in Main.java");
+    void gameManagerRegistersEnemyStateBeforeHudState() throws IOException {
+        Path gmSource = Path.of("src/main/java/com/fps/core/GameManager.java");
+        String content = Files.readString(gmSource);
+        int enemyPos = content.indexOf("new EnemyState()");
+        int hudPos = content.indexOf("new HudState()");
+        assertTrue(enemyPos > 0, "EnemyState must be attached in GameManager");
+        assertTrue(hudPos > 0, "HudState must be attached in GameManager");
         assertTrue(enemyPos < hudPos,
-                "EnemyState must be registered BEFORE HudState");
+                "EnemyState must be attached BEFORE HudState");
     }
 
     // ================================================================== //
