@@ -24,9 +24,9 @@ import java.util.logging.Logger;
  *
  * <p>The game boots into this state (MAIN_MENU). When the player clicks
  * "Start", {@link GameManager#startGame()} is called to attach fresh
- * gameplay AppStates and transition to PLAYING. "Settings" is a placeholder
- * that logs a message (SettingsMenuState is a future ticket). "Quit" exits
- * the application via {@code app.stop()}.
+ * gameplay AppStates and transition to PLAYING. "Settings" disables
+ * MainMenuState and enables {@link SettingsMenuState} to show the settings
+ * controls. "Quit" exits the application via {@code app.stop()}.
  *
  * <p>Buttons use {@link MenuButton} for consistent look and hover behavior.
  * A mouse click listener is registered in {@code initialize()} and removed
@@ -41,7 +41,7 @@ import java.util.logging.Logger;
  * <ul>
  *   <li>REQ-015-07: Main menu screen with title</li>
  *   <li>REQ-015-08: Start button begins gameplay</li>
- *   <li>REQ-015-09: Settings button (placeholder)</li>
+ *   <li>REQ-015-09: Settings button opens settings menu</li>
  *   <li>REQ-015-10: Quit button exits application</li>
  *   <li>REQ-015-27: Boot into MAIN_MENU state</li>
  *   <li>REQ-015-28: Gameplay AppStates not attached at startup</li>
@@ -235,8 +235,16 @@ public class MainMenuState extends BaseAppState {
     }
 
     private void onSettingsClicked() {
-        LOG.info("Settings button clicked — placeholder (SettingsMenuState not yet implemented)");
-        // Placeholder: SettingsMenuState will be wired in a future ticket
+        LOG.info("Settings button clicked — showing SettingsMenuState");
+
+        // Hide main menu
+        setEnabled(false);
+
+        // Show settings menu
+        SettingsMenuState settingsMenu = getState(SettingsMenuState.class);
+        if (settingsMenu != null) {
+            settingsMenu.setEnabled(true);
+        }
     }
 
     private void onQuitClicked() {
