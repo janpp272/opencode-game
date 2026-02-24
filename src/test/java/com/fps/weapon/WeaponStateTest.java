@@ -378,4 +378,32 @@ class WeaponStateTest {
         assertTrue(Modifier.isPrivate(method.getModifiers()),
                 "spawnTracer() must be private");
     }
+
+    // ------------------------------------------------------------------ //
+    //  TICKET-014-05 — Aggro-on-hit: alertToPlayer() call
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceImportsEnemyBehaviorControl() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("import com.fps.enemy.EnemyBehaviorControl;"),
+                "WeaponState must import EnemyBehaviorControl for aggro-on-hit");
+    }
+
+    @Test
+    void sourceCallsAlertToPlayer() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("alertToPlayer()"),
+                "WeaponState must call alertToPlayer() on hit to trigger aggro");
+    }
+
+    @Test
+    void sourceGetsEnemyBehaviorControl() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("getControl(EnemyBehaviorControl.class)"),
+                "WeaponState must retrieve EnemyBehaviorControl via getControl()");
+    }
 }

@@ -331,6 +331,34 @@ class PlayerHealthStateTest {
     }
 
     // ================================================================== //
+    //  TICKET-014-05: Dead-enemy guard (REQ-014-13)
+    // ================================================================== //
+
+    @Test
+    void sourceImportsEnemyHealthControl() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("import com.fps.enemy.EnemyHealthControl;"),
+                "PlayerHealthState must import EnemyHealthControl for "
+                + "dead-enemy guard (REQ-014-13)");
+    }
+
+    @Test
+    void sourceChecksIsAliveForGuard() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("isAlive()"),
+                "PlayerHealthState must check isAlive() on the enemy health "
+                + "control to guard against dead enemies (REQ-014-13)");
+    }
+
+    @Test
+    void sourceChecksParentForGuard() throws IOException {
+        String content = readSourceFile();
+        assertTrue(content.contains("getParent()"),
+                "PlayerHealthState must check getParent() to guard against "
+                + "enemies removed from the scene graph (REQ-014-13)");
+    }
+
+    // ================================================================== //
     //  Helpers
     // ================================================================== //
 

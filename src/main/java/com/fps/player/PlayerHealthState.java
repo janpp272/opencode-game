@@ -1,5 +1,6 @@
 package com.fps.player;
 
+import com.fps.enemy.EnemyHealthControl;
 import com.fps.enemy.EnemyState;
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
@@ -189,6 +190,16 @@ public class PlayerHealthState extends BaseAppState {
         // Get player position from PlayerControlState
         Spatial playerSpatial = playerControlState.getPlayerNode();
         if (playerSpatial == null) {
+            return;
+        }
+
+        // Guard: skip damage from dead or removed enemies (REQ-014-13)
+        EnemyHealthControl enemyHealth =
+                enemySpatial.getControl(EnemyHealthControl.class);
+        if (enemyHealth != null && !enemyHealth.isAlive()) {
+            return;
+        }
+        if (enemySpatial.getParent() == null) {
             return;
         }
 

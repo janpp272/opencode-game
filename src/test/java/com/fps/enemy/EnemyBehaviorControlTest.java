@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -124,25 +125,35 @@ class EnemyBehaviorControlTest {
     }
 
     // ================================================================== //
-    //  AC-14: DETECTION_LOSE_RANGE constant (P2 hysteresis)
+    //  TICKET-014-05: DETECTION_LOSE_RANGE removed (REQ-014-14)
     // ================================================================== //
 
     @Test
-    void hasDetectionLoseRangeConstant() throws NoSuchFieldException {
-        Field field = EnemyBehaviorControl.class.getField("DETECTION_LOSE_RANGE");
-        assertPublicStaticFinalFloat(field, "DETECTION_LOSE_RANGE");
+    void detectionLoseRangeConstantRemoved() {
+        // The DETECTION_LOSE_RANGE constant has been removed per REQ-014-14.
+        // Once in CHASE, the NPC chases until death — no disengage.
+        assertThrows(NoSuchFieldException.class,
+                () -> EnemyBehaviorControl.class.getField("DETECTION_LOSE_RANGE"),
+                "DETECTION_LOSE_RANGE must be removed (REQ-014-14)");
     }
 
     @Test
-    void detectionLoseRangeIsLargerThanDetectionRange() throws NoSuchFieldException,
-            IllegalAccessException {
-        float detection = EnemyBehaviorControl.class.getField("DETECTION_RANGE")
-                .getFloat(null);
-        float lose = EnemyBehaviorControl.class.getField("DETECTION_LOSE_RANGE")
-                .getFloat(null);
-        assertTrue(lose > detection,
-                "DETECTION_LOSE_RANGE must be larger than DETECTION_RANGE "
-                + "for hysteresis (got: " + lose + " vs " + detection + ")");
+    void sourceDoesNotContainChaseToPatrolDistanceTransition() throws IOException {
+        String content = readSourceFile("EnemyBehaviorControl");
+        // Check that there is no distance-based CHASE→PATROL transition
+        // by verifying absence of the old pattern. We check non-comment
+        // lines only per KL-026.
+        String[] lines = content.split("\n");
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")
+                    || trimmed.startsWith("/*")) {
+                continue; // skip comment lines
+            }
+            assertFalse(trimmed.contains("transitionToPatrol"),
+                    "EnemyBehaviorControl code must not call transitionToPatrol "
+                    + "(disengage removed per REQ-014-14)");
+        }
     }
 
     // ================================================================== //
@@ -247,6 +258,29 @@ class EnemyBehaviorControlTest {
         assertFalse(content.contains("PhysicsCollisionListener"),
                 "EnemyBehaviorControl must NOT reference "
                 + "physics collision listeners (AC-12)");
+    }
+
+    // ================================================================== //
+    //  TICKET-014-05: alertToPlayer() method exists (REQ-014-15)
+    // ================================================================== //
+
+    @Test
+    void hasAlertToPlayerMethod() throws NoSuchMethodException {
+        Method method = EnemyBehaviorControl.class.getMethod("alertToPlayer");
+        assertNotNull(method, "EnemyBehaviorControl must have alertToPlayer() method");
+        assertTrue(Modifier.isPublic(method.getModifiers()),
+                "alertToPlayer() must be public");
+        assertEquals(void.class, method.getReturnType(),
+                "alertToPlayer() must return void");
+        assertEquals(0, method.getParameterCount(),
+                "alertToPlayer() must take no parameters");
+    }
+
+    @Test
+    void sourceContainsAlertToPlayerMethod() throws IOException {
+        String content = readSourceFile("EnemyBehaviorControl");
+        assertTrue(content.contains("alertToPlayer()"),
+                "EnemyBehaviorControl source must contain alertToPlayer() method");
     }
 
     // ================================================================== //

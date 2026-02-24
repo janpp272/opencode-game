@@ -1,6 +1,7 @@
 package com.fps.weapon;
 
 import com.fps.character.BlockCharacterFactory;
+import com.fps.enemy.EnemyBehaviorControl;
 import com.fps.enemy.EnemyHealthControl;
 import com.fps.inventory.InventoryState;
 import com.fps.inventory.Item;
@@ -398,6 +399,12 @@ public class WeaponState extends BaseAppState implements ActionListener {
                         lastHitEnemy.getControl(EnemyHealthControl.class);
                 if (healthControl != null) {
                     healthControl.takeDamage(EnemyHealthControl.DAMAGE_PER_SHOT);
+                }
+                // Alert enemy to player presence (ADR-010 Decision 7: aggro-on-hit)
+                EnemyBehaviorControl behaviorControl =
+                        lastHitEnemy.getControl(EnemyBehaviorControl.class);
+                if (behaviorControl != null) {
+                    behaviorControl.alertToPlayer();
                 }
             } else {
                 LOG.info("Hit world geometry at " + lastHitPoint);

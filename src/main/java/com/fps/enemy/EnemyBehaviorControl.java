@@ -31,9 +31,9 @@ import java.util.List;
  *
  * <p><b>State transitions</b>:
  * <ul>
- *   <li>PATROL to CHASE: player distance &lt; {@link #DETECTION_RANGE}</li>
- *   <li>CHASE to PATROL: player distance &gt; {@link #DETECTION_LOSE_RANGE}
- *       (hysteresis prevents oscillation at boundary)</li>
+ *   <li>PATROL to CHASE: player distance &lt; {@link #DETECTION_RANGE}
+ *       or via {@link #alertToPlayer()} (aggro-on-hit)</li>
+ *   <li>Once in CHASE, the NPC chases until death (no disengage)</li>
  * </ul>
  *
  * <p>Uses constructor injection for testability — no dependency on the
@@ -49,8 +49,9 @@ import java.util.List;
  *   <li>REQ-013-10: Direct scene-graph positioning only</li>
  *   <li>REQ-013-11: Constructor injection</li>
  *   <li>REQ-013-12: Walk animation compatibility</li>
- *   <li>REQ-013-23: Hysteresis for detection range</li>
  *   <li>REQ-013-26: Color change on state transition</li>
+ *   <li>REQ-014-14: Remove disengage range — chase until death</li>
+ *   <li>REQ-014-15: alertToPlayer() for aggro-on-hit</li>
  * </ul>
  */
 public class EnemyBehaviorControl extends AbstractControl {
@@ -83,14 +84,6 @@ public class EnemyBehaviorControl extends AbstractControl {
      * and transitions from PATROL to CHASE.
      */
     public static final float DETECTION_RANGE = 5.0f;
-
-    /**
-     * Distance (in world units) at which the enemy loses the player
-     * and transitions from CHASE back to PATROL. Larger than
-     * {@link #DETECTION_RANGE} to provide hysteresis and prevent
-     * state flickering at the detection boundary.
-     */
-    public static final float DETECTION_LOSE_RANGE = 7.0f;
 
     /**
      * Time interval (in seconds) between A* path recomputations
@@ -186,8 +179,6 @@ public class EnemyBehaviorControl extends AbstractControl {
         // State transitions
         if (currentState == State.PATROL && distToPlayer < DETECTION_RANGE) {
             transitionToChase();
-        } else if (currentState == State.CHASE && distToPlayer > DETECTION_LOSE_RANGE) {
-            transitionToPatrol();
         }
 
         // State-specific update
@@ -311,6 +302,17 @@ public class EnemyBehaviorControl extends AbstractControl {
     // ================================================================== //
 
     /**
+     * Alerts this enemy to the player's presence, immediately transitioning
+     * to CHASE state regardless of distance. Called when the player shoots
+     * and hits this enemy (aggro-on-hit, REQ-014-15).
+     */
+    public void alertToPlayer() {
+        if (currentState != State.CHASE) {
+            transitionToChase();
+        }
+    }
+
+    /**
      * Transitions from PATROL to CHASE state. Changes enemy color to red.
      */
     private void transitionToChase() {
@@ -321,27 +323,6 @@ public class EnemyBehaviorControl extends AbstractControl {
 
         // Color change: teal to red (REQ-013-26, P3)
         changeBodyColor(COLOR_CHASE);
-    }
-
-    /**
-     * Transitions from CHASE to PATROL state. Resets patrol angle based
-     * on current position to avoid position jumps. Changes enemy color
-     * back to teal.
-     */
-    private void transitionToPatrol() {
-        currentState = State.PATROL;
-        currentPath = null;
-        currentWaypointIndex = 0;
-
-        // Reset patrol angle based on current position relative to center
-        // to avoid position jumps when returning to patrol
-        Vector3f currentPos = getSpatial().getWorldTranslation();
-        float dx = currentPos.x - patrolCenter.x;
-        float dz = currentPos.z - patrolCenter.z;
-        patrolAngle = (float) Math.atan2(dz, dx);
-
-        // Color change: red back to teal (REQ-013-26, P3)
-        changeBodyColor(COLOR_PATROL);
     }
 
     /**
