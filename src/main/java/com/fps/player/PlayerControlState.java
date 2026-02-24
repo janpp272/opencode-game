@@ -1,5 +1,6 @@
 package com.fps.player;
 
+import com.fps.core.GameManager;
 import com.fps.map.MapState;
 import com.jme3.app.Application;
 import com.jme3.app.SimpleApplication;
@@ -391,7 +392,10 @@ public class PlayerControlState extends BaseAppState
 
     @Override
     public void onAnalog(String name, float value, float tpf) {
-        float sensitivity = PlayerInputState.MOUSE_SENSITIVITY;
+        GameManager gameManager = getState(GameManager.class);
+        float sensitivity = (gameManager != null)
+                ? gameManager.getGameSettings().getSensitivity()
+                : PlayerInputState.MOUSE_SENSITIVITY;
 
         switch (name) {
             case PlayerInputState.MAPPING_LOOK_LEFT:
