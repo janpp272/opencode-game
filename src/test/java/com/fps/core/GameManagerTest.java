@@ -10,6 +10,8 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -18,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * Structural/reflective tests for {@link GameManager} (KL-005: headless CI compatible).
  *
  * <p>Verifies class hierarchy, method signatures, field types, gameplay state list,
- * and source-level integration with Main.java and PlayerControlState.
+ * reset mechanism, and source-level integration with Main.java and PlayerControlState.
  */
 class GameManagerTest {
 
@@ -111,6 +113,16 @@ class GameManagerTest {
                 "returnToMainMenu must return void");
     }
 
+    @Test
+    void hasGetAttachedGameplayStatesMethod() throws NoSuchMethodException {
+        Method method = GameManager.class.getMethod("getAttachedGameplayStates");
+        assertNotNull(method, "GameManager must have getAttachedGameplayStates()");
+        assertTrue(Modifier.isPublic(method.getModifiers()),
+                "getAttachedGameplayStates must be public");
+        assertEquals(List.class, method.getReturnType(),
+                "getAttachedGameplayStates must return List");
+    }
+
     // ------------------------------------------------------------------ //
     //  Lifecycle methods exist
     // ------------------------------------------------------------------ //
@@ -176,6 +188,35 @@ class GameManagerTest {
     }
 
     // ------------------------------------------------------------------ //
+    //  GAMEPLAY_STATES dependency order (AC-03)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void gameplayStatesHasCorrectDependencyOrder() {
+        List<Class<? extends AppState>> states = GameManager.GAMEPLAY_STATES;
+
+        // MapState must be first (all other states depend on map geometry)
+        assertEquals("MapState", states.get(0).getSimpleName(),
+                "MapState must be first in GAMEPLAY_STATES");
+
+        // DebugState must be last (depends on all other states)
+        assertEquals("DebugState", states.get(states.size() - 1).getSimpleName(),
+                "DebugState must be last in GAMEPLAY_STATES");
+
+        // Verify full dependency order
+        List<String> expectedOrder = List.of(
+                "MapState", "PlayerInputState", "PlayerControlState",
+                "InventoryState", "WeaponState", "EnemyState",
+                "PlayerHealthState", "HudState", "DebugState"
+        );
+        List<String> actualOrder = states.stream()
+                .map(Class::getSimpleName)
+                .toList();
+        assertEquals(expectedOrder, actualOrder,
+                "GAMEPLAY_STATES must match the exact dependency order");
+    }
+
+    // ------------------------------------------------------------------ //
     //  Initial state (MAIN_MENU boot)
     // ------------------------------------------------------------------ //
 
@@ -184,6 +225,36 @@ class GameManagerTest {
         GameManager manager = new GameManager();
         assertEquals(GameState.MAIN_MENU, manager.getCurrentState(),
                 "GameManager must start in MAIN_MENU state");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  attachedGameplayStates tracking (AC-08)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void attachedGameplayStatesFieldExists() throws NoSuchFieldException {
+        Field field = GameManager.class.getDeclaredField("attachedGameplayStates");
+        assertTrue(Modifier.isFinal(field.getModifiers()),
+                "attachedGameplayStates must be final (the list is reused)");
+        assertTrue(Modifier.isPrivate(field.getModifiers()),
+                "attachedGameplayStates must be private");
+    }
+
+    @Test
+    void attachedGameplayStatesEmptyInitially() {
+        GameManager manager = new GameManager();
+        List<AppState> attached = manager.getAttachedGameplayStates();
+        assertNotNull(attached, "getAttachedGameplayStates() must not return null");
+        assertTrue(attached.isEmpty(),
+                "attachedGameplayStates must be empty before startGame() is called");
+    }
+
+    @Test
+    void getAttachedGameplayStatesReturnsUnmodifiableList() {
+        GameManager manager = new GameManager();
+        List<AppState> attached = manager.getAttachedGameplayStates();
+        assertThrows(UnsupportedOperationException.class, () -> attached.add(null),
+                "getAttachedGameplayStates must return an unmodifiable list");
     }
 
     // ------------------------------------------------------------------ //
@@ -269,5 +340,228 @@ class GameManagerTest {
         assertTrue(content.contains("new HudState()"), "startGame must attach HudState");
         assertTrue(content.contains("new DebugState()"), "startGame must attach DebugState");
         assertTrue(content.contains("new BulletAppState()"), "startGame must attach BulletAppState");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Source-level reset mechanism tests (TICKET-015-05)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceHasAttachGameplayStatesMethod() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/core/GameManager.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("attachGameplayStates()"),
+                "GameManager must have attachGameplayStates() method");
+    }
+
+    @Test
+    void sourceHasDetachGameplayStatesMethod() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/core/GameManager.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("detachGameplayStates()"),
+                "GameManager must have detachGameplayStates() method");
+    }
+
+    @Test
+    void startGameCallsAttachGameplayStates() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/core/GameManager.java");
+        String content = Files.readString(source);
+
+        // Find the startGame method and verify it calls attachGameplayStates
+        int startGamePos = content.indexOf("public void startGame()");
+        assertTrue(startGamePos > 0, "startGame method must exist");
+        String afterStartGame = content.substring(startGamePos);
+        // Find the next method boundary (any public/private/protected method)
+        int nextMethodPos = afterStartGame.indexOf("\n    public ", 1);
+        if (nextMethodPos < 0) {
+            nextMethodPos = afterStartGame.length();
+        }
+        String startGameBody = afterStartGame.substring(0, nextMethodPos);
+        assertTrue(startGameBody.contains("attachGameplayStates()"),
+                "startGame must call attachGameplayStates()");
+    }
+
+    @Test
+    void returnToMainMenuCallsDetachGameplayStates() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/core/GameManager.java");
+        String content = Files.readString(source);
+
+        int returnPos = content.indexOf("public void returnToMainMenu()");
+        assertTrue(returnPos > 0, "returnToMainMenu method must exist");
+        String afterReturn = content.substring(returnPos);
+        int nextMethodPos = afterReturn.indexOf("\n    public ", 1);
+        if (nextMethodPos < 0) {
+            nextMethodPos = afterReturn.length();
+        }
+        String returnBody = afterReturn.substring(0, nextMethodPos);
+        assertTrue(returnBody.contains("detachGameplayStates()"),
+                "returnToMainMenu must call detachGameplayStates()");
+    }
+
+    @Test
+    void bulletAppStatePersistsAcrossReset() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/core/GameManager.java");
+        String content = Files.readString(source);
+
+        // returnToMainMenu must NOT detach BulletAppState
+        int returnPos = content.indexOf("public void returnToMainMenu()");
+        assertTrue(returnPos > 0, "returnToMainMenu method must exist");
+        String afterReturn = content.substring(returnPos);
+        int nextMethodPos = afterReturn.indexOf("\n    public ", 1);
+        if (nextMethodPos < 0) {
+            nextMethodPos = afterReturn.length();
+        }
+        String returnBody = afterReturn.substring(0, nextMethodPos);
+
+        // Filter to code lines only (KL-026)
+        String[] lines = returnBody.split("\n");
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")
+                    || trimmed.startsWith("/*")) {
+                continue;
+            }
+            assertFalse(trimmed.contains("BulletAppState"),
+                    "returnToMainMenu code must NOT reference the physics engine "
+                    + "— it persists across resets (found: " + trimmed + ")");
+        }
+    }
+
+    @Test
+    void startGameOnlyAttachesBulletAppStateIfNotPresent() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/core/GameManager.java");
+        String content = Files.readString(source);
+
+        // startGame must check if BulletAppState is already attached
+        int startGamePos = content.indexOf("public void startGame()");
+        String afterStartGame = content.substring(startGamePos);
+        int nextMethodPos = afterStartGame.indexOf("\n    public ", 1);
+        if (nextMethodPos < 0) {
+            nextMethodPos = afterStartGame.length();
+        }
+        String startGameBody = afterStartGame.substring(0, nextMethodPos);
+
+        assertTrue(startGameBody.contains("getState(BulletAppState.class)"),
+                "startGame must check if BulletAppState is already attached");
+        assertTrue(startGameBody.contains("== null"),
+                "startGame must only attach BulletAppState if not already present");
+    }
+
+    @Test
+    void detachGameplayStatesUsesReverseOrder() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/core/GameManager.java");
+        String content = Files.readString(source);
+
+        // Find detachGameplayStates method body
+        int detachPos = content.indexOf("private void detachGameplayStates()");
+        assertTrue(detachPos > 0, "detachGameplayStates method must exist");
+        String afterDetach = content.substring(detachPos);
+        int nextMethodPos = afterDetach.indexOf("\n    /**", 1);
+        if (nextMethodPos < 0) {
+            nextMethodPos = afterDetach.length();
+        }
+        String detachBody = afterDetach.substring(0, nextMethodPos);
+
+        // Must iterate in reverse (size() - 1 down to 0)
+        assertTrue(detachBody.contains("size() - 1") || detachBody.contains("size()-1"),
+                "detachGameplayStates must iterate in reverse order "
+                + "(start from size() - 1)");
+        assertTrue(detachBody.contains("i >= 0") || detachBody.contains("i>=0"),
+                "detachGameplayStates must iterate down to index 0");
+        assertTrue(detachBody.contains("i--"),
+                "detachGameplayStates must decrement the loop counter");
+    }
+
+    @Test
+    void attachGameplayStatesCreatesAllNineStates() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/core/GameManager.java");
+        String content = Files.readString(source);
+
+        // Find attachGameplayStates method body
+        int attachPos = content.indexOf("private void attachGameplayStates()");
+        assertTrue(attachPos > 0, "attachGameplayStates method must exist");
+        String afterAttach = content.substring(attachPos);
+        int nextMethodPos = afterAttach.indexOf("\n    /**", 1);
+        if (nextMethodPos < 0) {
+            nextMethodPos = afterAttach.length();
+        }
+        String attachBody = afterAttach.substring(0, nextMethodPos);
+
+        // All 9 gameplay states must appear in the attach method
+        assertTrue(attachBody.contains("new MapState()"),
+                "attachGameplayStates must create fresh MapState");
+        assertTrue(attachBody.contains("new PlayerInputState()"),
+                "attachGameplayStates must create fresh PlayerInputState");
+        assertTrue(attachBody.contains("new PlayerControlState()"),
+                "attachGameplayStates must create fresh PlayerControlState");
+        assertTrue(attachBody.contains("new InventoryState()"),
+                "attachGameplayStates must create fresh InventoryState");
+        assertTrue(attachBody.contains("new WeaponState()"),
+                "attachGameplayStates must create fresh WeaponState");
+        assertTrue(attachBody.contains("new EnemyState()"),
+                "attachGameplayStates must create fresh EnemyState");
+        assertTrue(attachBody.contains("new PlayerHealthState()"),
+                "attachGameplayStates must create fresh PlayerHealthState");
+        assertTrue(attachBody.contains("new HudState()"),
+                "attachGameplayStates must create fresh HudState");
+        assertTrue(attachBody.contains("new DebugState()"),
+                "attachGameplayStates must create fresh DebugState");
+    }
+
+    @Test
+    void attachGameplayStatesUsesCorrectDependencyOrder() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/core/GameManager.java");
+        String content = Files.readString(source);
+
+        // Find attachGameplayStates method body
+        int attachPos = content.indexOf("private void attachGameplayStates()");
+        String afterAttach = content.substring(attachPos);
+        int nextMethodPos = afterAttach.indexOf("\n    /**", 1);
+        if (nextMethodPos < 0) {
+            nextMethodPos = afterAttach.length();
+        }
+        String attachBody = afterAttach.substring(0, nextMethodPos);
+
+        // Verify ordering: MapState must come first, then PlayerInputState, etc.
+        int mapPos = attachBody.indexOf("new MapState()");
+        int inputPos = attachBody.indexOf("new PlayerInputState()");
+        int controlPos = attachBody.indexOf("new PlayerControlState()");
+        int inventoryPos = attachBody.indexOf("new InventoryState()");
+        int weaponPos = attachBody.indexOf("new WeaponState()");
+        int enemyPos = attachBody.indexOf("new EnemyState()");
+        int healthPos = attachBody.indexOf("new PlayerHealthState()");
+        int hudPos = attachBody.indexOf("new HudState()");
+        int debugPos = attachBody.indexOf("new DebugState()");
+
+        assertTrue(mapPos > 0, "MapState must appear in attachGameplayStates");
+        assertTrue(mapPos < inputPos, "MapState must come before PlayerInputState");
+        assertTrue(inputPos < controlPos, "PlayerInputState must come before PlayerControlState");
+        assertTrue(controlPos < inventoryPos, "PlayerControlState must come before InventoryState");
+        assertTrue(inventoryPos < weaponPos, "InventoryState must come before WeaponState");
+        assertTrue(weaponPos < enemyPos, "WeaponState must come before EnemyState");
+        assertTrue(enemyPos < healthPos, "EnemyState must come before PlayerHealthState");
+        assertTrue(healthPos < hudPos, "PlayerHealthState must come before HudState");
+        assertTrue(hudPos < debugPos, "HudState must come before DebugState");
+    }
+
+    @Test
+    void applyGameplayStatesUsesTrackedInstances() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/core/GameManager.java");
+        String content = Files.readString(source);
+
+        // Find applyGameplayStates method body
+        int applyPos = content.indexOf("private void applyGameplayStates(");
+        assertTrue(applyPos > 0, "applyGameplayStates method must exist");
+        String afterApply = content.substring(applyPos);
+        int nextMethodPos = afterApply.indexOf("\n}", 1);
+        if (nextMethodPos < 0) {
+            nextMethodPos = afterApply.length();
+        }
+        String applyBody = afterApply.substring(0, nextMethodPos);
+
+        // Must use attachedGameplayStates, not GAMEPLAY_STATES class lookup
+        assertTrue(applyBody.contains("attachedGameplayStates"),
+                "applyGameplayStates must iterate over attachedGameplayStates "
+                + "(tracked instances), not GAMEPLAY_STATES (class list)");
     }
 }
