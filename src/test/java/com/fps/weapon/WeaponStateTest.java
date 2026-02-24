@@ -3,6 +3,8 @@ package com.fps.weapon;
 import com.jme3.app.state.BaseAppState;
 import com.jme3.audio.AudioNode;
 import com.jme3.input.controls.ActionListener;
+import com.jme3.math.Vector3f;
+import com.jme3.scene.Node;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -18,7 +20,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Structural tests for {@link WeaponState} — verifies class hierarchy,
  * interface implementation, public API, constant declarations, audio resource,
- * and ShootingState deletion without starting the jME rendering pipeline (KL-005).
+ * ShootingState deletion, and hitscan hit detection infrastructure without
+ * starting the jME rendering pipeline (KL-005).
  */
 class WeaponStateTest {
 
@@ -150,5 +153,156 @@ class WeaponStateTest {
         String content = Files.readString(mainSource);
         assertFalse(content.contains("ShootingState"),
                 "Main.java must not reference ShootingState — it has been replaced by WeaponState");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Hit detection — MAX_RANGE constant (AC-05)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void hasMaxRangeConstant() throws NoSuchFieldException, IllegalAccessException {
+        Field field = WeaponState.class.getField("MAX_RANGE");
+        assertTrue(Modifier.isPublic(field.getModifiers()), "MAX_RANGE must be public");
+        assertTrue(Modifier.isStatic(field.getModifiers()), "MAX_RANGE must be static");
+        assertTrue(Modifier.isFinal(field.getModifiers()), "MAX_RANGE must be final");
+        assertEquals(float.class, field.getType(), "MAX_RANGE must be of type float");
+
+        float value = (float) field.get(null);
+        assertTrue(value > 0, "MAX_RANGE must be a positive value");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Hit detection — extracted method exists (AC-06)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void declaresPerformHitDetectionMethod() throws NoSuchMethodException {
+        Method method = WeaponState.class.getDeclaredMethod("performHitDetection");
+        assertNotNull(method, "WeaponState must declare performHitDetection()");
+        assertTrue(Modifier.isPrivate(method.getModifiers()),
+                "performHitDetection() must be private");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Hit detection — getter methods for hit result (AC-04, AC-05)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void declaresGetLastHitPointMethod() throws NoSuchMethodException {
+        Method method = WeaponState.class.getMethod("getLastHitPoint");
+        assertNotNull(method, "WeaponState must declare getLastHitPoint()");
+        assertEquals(Vector3f.class, method.getReturnType(),
+                "getLastHitPoint() must return Vector3f");
+    }
+
+    @Test
+    void declaresGetLastHitEnemyMethod() throws NoSuchMethodException {
+        Method method = WeaponState.class.getMethod("getLastHitEnemy");
+        assertNotNull(method, "WeaponState must declare getLastHitEnemy()");
+        assertEquals(Node.class, method.getReturnType(),
+                "getLastHitEnemy() must return Node");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Hit detection — source-level Ray and CollisionResults usage (AC-01, AC-02)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceImportsRay() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        assertTrue(Files.exists(source), "WeaponState.java source file must exist");
+        String content = Files.readString(source);
+        assertTrue(content.contains("import com.jme3.math.Ray;"),
+                "WeaponState must import com.jme3.math.Ray");
+    }
+
+    @Test
+    void sourceImportsCollisionResults() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("import com.jme3.collision.CollisionResults;"),
+                "WeaponState must import com.jme3.collision.CollisionResults");
+    }
+
+    @Test
+    void sourceImportsCollisionResult() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("import com.jme3.collision.CollisionResult;"),
+                "WeaponState must import com.jme3.collision.CollisionResult");
+    }
+
+    @Test
+    void sourceUsesCollideWith() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("collideWith("),
+                "WeaponState must call collideWith() for scene-graph raycast");
+    }
+
+    @Test
+    void sourceUsesGetClosestCollision() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("getClosestCollision()"),
+                "WeaponState must call getClosestCollision() to find nearest hit");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Hit detection — parent-chain traversal to CHARACTER_NODE (AC-03)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceUsesGetParentForTraversal() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains(".getParent()"),
+                "WeaponState must use getParent() for parent-chain traversal");
+    }
+
+    @Test
+    void sourceReferencesCharacterNode() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("BlockCharacterFactory.CHARACTER_NODE"),
+                "WeaponState must reference BlockCharacterFactory.CHARACTER_NODE for enemy identification");
+    }
+
+    @Test
+    void sourceImportsBlockCharacterFactory() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        assertTrue(content.contains("import com.fps.character.BlockCharacterFactory;"),
+                "WeaponState must import BlockCharacterFactory");
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Hit detection — absence of physics-based raycast (AC-02)
+    //  (KL-026: do not name the forbidden method in Javadoc)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void sourceDoesNotUsePhysicsRay() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        // Check only non-comment lines for the forbidden physics ray call
+        String[] lines = content.split("\n");
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")
+                    || trimmed.startsWith("/*")) {
+                continue; // skip comment lines
+            }
+            assertFalse(trimmed.contains("rayTest("),
+                    "WeaponState code must not call rayTest() — scene-graph ray is required");
+        }
+    }
+
+    @Test
+    void sourceDoesNotImportPhysicsRayTestResult() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/weapon/WeaponState.java");
+        String content = Files.readString(source);
+        assertFalse(content.contains("import com.jme3.bullet"),
+                "WeaponState must not import from com.jme3.bullet — uses scene-graph ray, not physics ray");
     }
 }

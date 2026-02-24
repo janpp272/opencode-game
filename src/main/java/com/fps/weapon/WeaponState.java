@@ -1,11 +1,14 @@
 package com.fps.weapon;
 
+import com.fps.character.BlockCharacterFactory;
 import com.fps.inventory.InventoryState;
 import com.fps.inventory.Item;
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
 import com.jme3.audio.AudioData;
 import com.jme3.audio.AudioNode;
+import com.jme3.collision.CollisionResult;
+import com.jme3.collision.CollisionResults;
 import com.jme3.effect.ParticleEmitter;
 import com.jme3.effect.ParticleMesh;
 import com.jme3.input.InputManager;
@@ -16,9 +19,11 @@ import com.jme3.input.controls.KeyTrigger;
 import com.jme3.input.controls.MouseButtonTrigger;
 import com.jme3.material.Material;
 import com.jme3.math.ColorRGBA;
+import com.jme3.math.Ray;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
 import com.jme3.texture.Image;
 import com.jme3.texture.Texture2D;
 import com.jme3.texture.image.ColorSpace;
@@ -48,6 +53,15 @@ import java.util.logging.Logger;
  * from the former ShootingState. The muzzle flash follows the camera via a
  * camera-following Node pattern (KL-007).
  *
+ * <p>When the player fires, a scene-graph raycast determines what was hit.
+ * A {@link Ray} is cast from the camera position in the camera's forward
+ * direction using {@code collideWith()} on the scene root. The closest hit
+ * is examined: if the hit Geometry's parent chain contains a Node named
+ * {@link BlockCharacterFactory#CHARACTER_NODE}, it is identified as an enemy
+ * hit. Otherwise it is treated as world geometry. If the ray hits nothing,
+ * a max-range point is calculated. Hit detection is extracted into
+ * {@code performHitDetection()} for maintainability (REQ-014-17).
+ *
  * <p>Requirements addressed:
  * <ul>
  *   <li>REQ-007-08: WeaponState queries InventoryState for active weapon</li>
@@ -58,6 +72,11 @@ import java.util.logging.Logger;
  *   <li>REQ-007-13: Registered in Main after InventoryState</li>
  *   <li>REQ-007-14: 3D handgun model with recoil and reload animation</li>
  *   <li>REQ-007-16: Weapon switching preserves ammo state</li>
+ *   <li>REQ-014-01: Scene-graph raycast for hit detection</li>
+ *   <li>REQ-014-02: Parent-chain traversal to CHARACTER_NODE for enemy identification</li>
+ *   <li>REQ-014-16: Handle hit-nothing case with max-range point</li>
+ *   <li>REQ-014-17: Extract hit detection into separate method</li>
+ *   <li>REQ-014-18: Store hit result for subsequent damage and tracer tickets</li>
  * </ul>
  */
 public class WeaponState extends BaseAppState implements ActionListener {
@@ -79,9 +98,13 @@ public class WeaponState extends BaseAppState implements ActionListener {
     /** Camera-rightward offset for weapon model positioning. */
     public static final float WEAPON_RIGHT_OFFSET = 0.4f;
 
+    /** Maximum range for the hitscan ray when nothing is hit (units). */
+    public static final float MAX_RANGE = 200f;
+
     // -- Runtime references (set during initialize) --------------------
     private InputManager inputManager;
     private Camera cam;
+    private Node rootNode;
 
     // -- Audio -----------------------------------------------------------
     private AudioNode shotSound;
@@ -102,9 +125,30 @@ public class WeaponState extends BaseAppState implements ActionListener {
         return activeWeapon;
     }
 
+    /**
+     * Returns the hit point from the last shot, or {@code null} if no shot
+     * has been fired. For enemy or world-geometry hits this is the contact
+     * point; for misses this is the max-range point along the camera direction.
+     */
+    public Vector3f getLastHitPoint() {
+        return lastHitPoint;
+    }
+
+    /**
+     * Returns the enemy Node hit by the last shot, or {@code null} if the
+     * last shot hit world geometry, hit nothing, or no shot has been fired.
+     */
+    public Node getLastHitEnemy() {
+        return lastHitEnemy;
+    }
+
     // -- Animation offsets ----------------------------------------------
     private float recoilOffset;
     private float reloadAnimOffset;
+
+    // -- Last hit detection result (available for subsequent tickets) ----
+    private Vector3f lastHitPoint;
+    private Node lastHitEnemy;
 
     // ------------------------------------------------------------------ //
     //  BaseAppState lifecycle
@@ -160,7 +204,7 @@ public class WeaponState extends BaseAppState implements ActionListener {
 
         // -- 3D weapon model (KL-020, KL-007) --------------------------------
         weaponModelNode = WeaponModelFactory.createHandgunModel(app.getAssetManager());
-        Node rootNode = (Node) app.getViewPort().getScenes().get(0);
+        rootNode = (Node) app.getViewPort().getScenes().get(0);
         rootNode.attachChild(weaponModelNode);
 
         // -- Initial weapon from inventory --------------------------------
@@ -296,11 +340,77 @@ public class WeaponState extends BaseAppState implements ActionListener {
                 emitter.emitAllParticles();
                 shotSound.playInstance();
                 recoilOffset = -0.05f;
+                performHitDetection();
             }
         } else if (MAPPING_RELOAD.equals(name)) {
             if (activeWeapon != null) {
                 activeWeapon.startReload();
             }
         }
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Hit detection (scene-graph raycast)
+    // ------------------------------------------------------------------ //
+
+    /**
+     * Performs hitscan hit detection by casting a scene-graph ray from the
+     * camera position in the camera's forward direction. Uses
+     * {@code collideWith()} on {@code rootNode} with {@link CollisionResults}.
+     *
+     * <p>The closest collision is examined. The parent chain of the hit
+     * Geometry is traversed via {@code getParent()} looking for a Node named
+     * {@link BlockCharacterFactory#CHARACTER_NODE}. If found, the hit is an
+     * enemy hit and the enemy Node is stored. Otherwise the hit is on world
+     * geometry. If no collision occurs, a max-range point is calculated at
+     * {@code cam.getLocation() + cam.getDirection() * MAX_RANGE}.
+     *
+     * <p>Results are stored in {@link #lastHitPoint} and
+     * {@link #lastHitEnemy} for use by subsequent tickets (damage, tracers).
+     */
+    private void performHitDetection() {
+        Ray ray = new Ray(cam.getLocation(), cam.getDirection());
+        CollisionResults results = new CollisionResults();
+        rootNode.collideWith(ray, results);
+
+        if (results.size() > 0) {
+            CollisionResult closest = results.getClosestCollision();
+            lastHitPoint = closest.getContactPoint();
+
+            // Walk up the parent chain to find an enemy CHARACTER_NODE
+            lastHitEnemy = findCharacterAncestor(closest.getGeometry());
+
+            if (lastHitEnemy != null) {
+                LOG.info("Hit enemy at " + lastHitPoint);
+            } else {
+                LOG.info("Hit world geometry at " + lastHitPoint);
+            }
+        } else {
+            // No collision — calculate max-range point
+            lastHitPoint = cam.getLocation().add(
+                    cam.getDirection().mult(MAX_RANGE));
+            lastHitEnemy = null;
+            LOG.info("Hit nothing — max range point at " + lastHitPoint);
+        }
+    }
+
+    /**
+     * Traverses the parent chain of the given Spatial looking for a Node
+     * named {@link BlockCharacterFactory#CHARACTER_NODE}.
+     *
+     * @param spatial the starting Spatial (typically the hit Geometry)
+     * @return the ancestor Node named CHARACTER_NODE, or {@code null} if
+     *         no such ancestor exists
+     */
+    private Node findCharacterAncestor(Spatial spatial) {
+        Spatial current = spatial;
+        while (current != null) {
+            if (current instanceof Node
+                    && BlockCharacterFactory.CHARACTER_NODE.equals(current.getName())) {
+                return (Node) current;
+            }
+            current = current.getParent();
+        }
+        return null;
     }
 }
