@@ -8,8 +8,6 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.lang.reflect.ParameterizedType;
-import java.lang.reflect.Type;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -93,6 +91,26 @@ class GameManagerTest {
                 "getGameSettings() must not return null");
     }
 
+    @Test
+    void hasStartGameMethod() throws NoSuchMethodException {
+        Method method = GameManager.class.getMethod("startGame");
+        assertNotNull(method, "GameManager must have startGame()");
+        assertTrue(Modifier.isPublic(method.getModifiers()),
+                "startGame must be public");
+        assertEquals(void.class, method.getReturnType(),
+                "startGame must return void");
+    }
+
+    @Test
+    void hasReturnToMainMenuMethod() throws NoSuchMethodException {
+        Method method = GameManager.class.getMethod("returnToMainMenu");
+        assertNotNull(method, "GameManager must have returnToMainMenu()");
+        assertTrue(Modifier.isPublic(method.getModifiers()),
+                "returnToMainMenu must be public");
+        assertEquals(void.class, method.getReturnType(),
+                "returnToMainMenu must return void");
+    }
+
     // ------------------------------------------------------------------ //
     //  Lifecycle methods exist
     // ------------------------------------------------------------------ //
@@ -158,6 +176,17 @@ class GameManagerTest {
     }
 
     // ------------------------------------------------------------------ //
+    //  Initial state (MAIN_MENU boot)
+    // ------------------------------------------------------------------ //
+
+    @Test
+    void initialStateIsMainMenu() {
+        GameManager manager = new GameManager();
+        assertEquals(GameState.MAIN_MENU, manager.getCurrentState(),
+                "GameManager must start in MAIN_MENU state");
+    }
+
+    // ------------------------------------------------------------------ //
     //  Source-level integration tests
     // ------------------------------------------------------------------ //
 
@@ -168,24 +197,6 @@ class GameManagerTest {
         String content = Files.readString(mainSource);
         assertTrue(content.contains("stateManager.attach(new GameManager())"),
                 "Main.java must register GameManager via stateManager.attach");
-    }
-
-    @Test
-    void mainRegistersGameManagerAfterAllGameplayStates() throws IOException {
-        Path mainSource = Path.of("src/main/java/com/fps/core/Main.java");
-        String content = Files.readString(mainSource);
-
-        int gameManagerPos = content.indexOf("stateManager.attach(new GameManager())");
-        int debugStatePos = content.indexOf("stateManager.attach(new DebugState())");
-        int hudStatePos = content.indexOf("stateManager.attach(new HudState())");
-
-        assertTrue(gameManagerPos > 0, "GameManager must be registered in Main.java");
-        assertTrue(debugStatePos > 0, "DebugState must be registered in Main.java");
-        assertTrue(hudStatePos > 0, "HudState must be registered in Main.java");
-        assertTrue(gameManagerPos > debugStatePos,
-                "GameManager must be registered after DebugState (last gameplay state)");
-        assertTrue(gameManagerPos > hudStatePos,
-                "GameManager must be registered after HudState");
     }
 
     @Test
@@ -239,5 +250,24 @@ class GameManagerTest {
         String content = Files.readString(source);
         assertTrue(content.contains("setCursorVisible"),
                 "GameManager must call setCursorVisible for cursor management");
+    }
+
+    @Test
+    void startGameAttachesGameplayStates() throws IOException {
+        Path source = Path.of("src/main/java/com/fps/core/GameManager.java");
+        assertTrue(Files.exists(source), "GameManager.java must exist");
+        String content = Files.readString(source);
+
+        // Verify startGame() attaches all gameplay states
+        assertTrue(content.contains("new MapState()"), "startGame must attach MapState");
+        assertTrue(content.contains("new PlayerInputState()"), "startGame must attach PlayerInputState");
+        assertTrue(content.contains("new PlayerControlState()"), "startGame must attach PlayerControlState");
+        assertTrue(content.contains("new InventoryState()"), "startGame must attach InventoryState");
+        assertTrue(content.contains("new WeaponState()"), "startGame must attach WeaponState");
+        assertTrue(content.contains("new EnemyState()"), "startGame must attach EnemyState");
+        assertTrue(content.contains("new PlayerHealthState()"), "startGame must attach PlayerHealthState");
+        assertTrue(content.contains("new HudState()"), "startGame must attach HudState");
+        assertTrue(content.contains("new DebugState()"), "startGame must attach DebugState");
+        assertTrue(content.contains("new BulletAppState()"), "startGame must attach BulletAppState");
     }
 }
