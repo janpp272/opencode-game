@@ -1,6 +1,7 @@
 package com.fps.core;
 
 import com.fps.menu.MainMenuState;
+import com.fps.menu.PauseMenuState;
 import com.jme3.app.SimpleApplication;
 
 import java.io.IOException;
@@ -56,7 +57,12 @@ public class Main extends SimpleApplication {
         //    attaches them dynamically when the player clicks "Start".
         stateManager.attach(new GameManager());
 
-        // 2. MainMenuState — main menu UI (Start, Settings, Quit buttons).
+        // 2. PauseMenuState — ESC-driven pause menu (Resume, Quit to Menu, Quit to Desktop).
+        //    Always attached; UI only appears when PAUSED. Registered after GameManager
+        //    so it can access GameManager for state transitions.
+        stateManager.attach(new PauseMenuState());
+
+        // 3. MainMenuState — main menu UI (Start, Settings, Quit buttons).
         //    Registered after GameManager so it can access GameManager.
         stateManager.attach(new MainMenuState());
 
